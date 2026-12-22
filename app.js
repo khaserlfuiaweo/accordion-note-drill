@@ -82,7 +82,7 @@ function nameHTML(m, o) {                                    // letter, optional
   return D.LETTERS[set.names][s.li] + accHTML(s.acc) + (o && !bassOn() ? s.oct : '');
 }
 const nameText = (m, o) => { const s = D.spell(m, bassOn()); return D.LETTERS[set.names][s.li] + (s.acc ? (s.acc > 0 ? '♯' : '♭') : '') + (o && !bassOn() ? s.oct : ''); };
-const bigHTML = m => { const s = D.spell(m, bassOn()); return `<span class="big${set.names === 'do' ? ' long' : ''}">${D.LETTERS[set.names][s.li]}${accHTML(s.acc)}${bassOn() ? '' : `<sub>${s.oct}</sub>`}</span>`; };
+const bigHTML = (m, row) => { const s = D.spell(m, bassOn()); return `<span class="big${set.names === 'do' ? ' long' : ''}${row === 'helper' ? ' under' : ''}">${D.LETTERS[set.names][s.li]}${accHTML(s.acc)}${row === 'chord' ? '<sup>M</sup>' : bassOn() ? '' : `<sub>${s.oct}</sub>`}</span>`; };
 /* As soon as more than the main basses are asked for, a card also names its row. */
 const strict = () => bassOn() && set.rows !== 'm';
 const cardHTML = c => c.row === 'chord' ? `${nameHTML(c.m)} major chord` : c.row === 'helper' ? `helper ${nameHTML(c.m)}` : strict() ? `main ${nameHTML(c.m)}` : nameHTML(c.m, true);
@@ -91,9 +91,9 @@ const secs = t => t.toFixed(1) + ' s';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /* ---------- Drawing: staff ---------- */
-function staffSVG(m) {
-  const bass = bassOn(), sp = 10, o = D.ottava(m, bass), s = D.spell(m - 12 * o, bass), p = s.step - (bass ? 18 : 30), y = q => -q * sp / 2;
-  const top = bass ? -5.6 : +set.range > 2 ? -9 : set.range === '2' ? -7 : -6, bot = bass ? 2.6 : 3.6;
+function staffSVG(m, row) {
+  const bass = bassOn(), sp = 10, o = D.ottava(m, bass), s = D.spell(D.written(m, bass, row), bass), p = s.step - (bass ? 18 : 30), y = q => -q * sp / 2;
+  const top = bass ? (set.rows.includes('c') ? -8 : -5.6) : +set.range > 2 ? -9 : set.range === '2' ? -7 : -6, bot = bass ? 3 : 3.6;
   const x = 92, W = 128, out = [];
   for (let i = 0; i < 5; i++) out.push(`<line x1="4" x2="${W - 4}" y1="${-i * sp}" y2="${-i * sp}"/>`);
   for (let q = -2; q >= p; q -= 2) out.push(`<line x1="${x - 11}" x2="${x + 11}" y1="${y(q)}" y2="${y(q)}"/>`);
@@ -103,17 +103,24 @@ function staffSVG(m) {
     <line x1="${sx}" x2="${sx}" y1="${y(p) + (down ? 1.5 : -1.5)}" y2="${y(p) + (down ? len : -len)}" stroke-width="1.5"/>`;
   const acc = s.acc ? `<text x="${x - 12}" y="${y(p) + 4.6}" text-anchor="end" font-size="34" dominant-baseline="alphabetic">${s.acc > 0 ? '♯' : '♭'}</text>` : '';
   const eight = o ? `<text x="${x}" y="${o > 0 ? y(p) - 9 : y(p) + 18}" text-anchor="middle" style="font:italic 600 11px var(--display)">${o > 0 ? '8va' : '8vb'}</text>` : '';
+  const mark = row === 'chord' ? `<text x="${x}" y="${y(p) - 9}" text-anchor="middle" style="font:800 13px var(--display)">M</text>`
+    : row === 'helper' ? `<rect x="${x - 6}" y="${y(p) + 7.6}" width="12" height="2"/>` : '';
   const clef = `<text x="8" y="${bass ? -4 : 0}" font-size="40">${bass ? '𝄢' : '𝄞'}</text>`;
   return `<svg viewBox="0 ${top * sp} ${W} ${(bot - top) * sp}" role="img" aria-label="Note on the ${bass ? 'bass' : 'treble'} staff" style="font-family:var(--music)">
-    <g stroke="currentColor" stroke-width="1">${out.join('')}${head}</g><g fill="currentColor">${clef}${acc}${eight}</g></svg>`;
+    <g stroke="currentColor" stroke-width="1">${out.join('')}${head}</g><g fill="currentColor">${clef}${acc}${eight}${mark}</g></svg>`;
 }
 
 /* ---------- Drawing: keyboards ---------- */
 let clipN = 0;
 function drawKeys(host, o) {
-  const b = D.board(set.inst), left = b.type === 'bass', up = o.up, pad = 26;
-  const W = up ? b.B : b.A, H = up ? b.A : b.B, g = [];
-  const at = (along, across) => !up ? [along, across] : b.turned ? [b.B - across, b.A - along] : [across, along];
+  const b = D.board(set.inst), left = b.type === 'bass', up = o.up, pad = 26, fold = 24;
+  const g = [];
+  /* Upright, low notes are at the top on the right hand and sharps on the left hand, and the bellows lie between the two:
+     to the right of the right-hand keyboard, to the left of the left-hand one. Lying flat, the bellows are at the top. */
+  const at = (along, across) => !up ? [along, across] : left ? [across, b.A - along] : [b.B - across, along];
+  let zig = '';
+  for (let a = 7, i = 0; a <= b.A - 7; a += 14, i++) zig += (i ? 'L' : 'M') + at(a, i % 2 ? -8 : -18).join(' ');
+  g.push(`<path class="folds" d="${zig}"><title>Bellows</title></path>`);
   b.keys.forEach((k, i) => {
     const f = o.fill && (!left || !k.dup) ? o.fill(k) : null, [x, y] = at(k.a, k.b), id = 'c' + (++clipN);
     const cls = ['k', !k.white && 'dark', k.dup && 'dup', f && f.v > 0 && (f.v >= 0.7 ? 'done' : 'learn')].filter(Boolean).join(' ');
@@ -121,7 +128,7 @@ function drawKeys(host, o) {
     g.push(`<g class="${cls}" data-i="${i}"><circle class="face" cx="${x}" cy="${y}" r="${k.r}"/>${fill}<text class="${o.names ? '' : 'q'}${f && f.v > 0.45 ? ' over' : ''}" x="${x}" y="${y + 5}">${nameHTMLsvg(left ? k.pc + 48 : k.m)}</text></g>`);
   });
   [1, 2, 3].forEach(r => { const c = 52 * r - 26; g.push(up ? `<text class="rowno" x="${at(0, c)[0]}" y="-8">${r}</text>` : `<text class="rowno" x="-13" y="${c + 5}">${r}</text>`); });
-  const vb = up ? `0 ${-pad} ${W} ${H + pad + 4}` : `${-pad} -2 ${W + pad + 4} ${H + 4}`;
+  const vb = up ? `${left ? -fold : 0} ${-pad} ${b.B + fold} ${b.A + pad + 4}` : `${-pad} ${-fold} ${b.A + pad + 4} ${b.B + fold + 2}`;
   host.innerHTML = `<svg viewBox="${vb}" role="group" aria-label="${left ? 'Left' : 'Right'}-hand keyboard" style="${up ? '' : `min-width:${Math.round(b.A * 0.62)}px`}">${g.join('')}</svg>`;
   const els = [...host.querySelectorAll('.k')], key = e => b.keys[+e.dataset.i];
   const find = (m, kind) => els.filter(e => { const k = key(e); return left ? k.kind === kind && !k.dup && k.pc === D.mod(m, 12) : k.m === m; });
@@ -136,7 +143,7 @@ const nameHTMLsvg = m => { const s = D.spell(m, bassOn()); return D.LETTERS[set.
 
 /* ---------- Home ---------- */
 let view = 'home', homeKeys = null;
-const turn = () => innerWidth < 760 ? 'flat' : set.turn || 'up';
+const turn = () => innerWidth < 760 || innerHeight < 480 ? 'flat' : set.turn || 'up';
 function fillForm() {
   ['inst', 'tone', 'prompt', 'start', 'range', 'len', 'names'].forEach(n => { const e = $(`${n}-${set[n]}`); if (e) e.checked = true; });
   $('turn-' + (set.turn || 'up')).checked = true;
@@ -144,8 +151,8 @@ function fillForm() {
   $('acc').checked = set.acc; $('any').checked = set.any; $('goal').value = set.goal;
 }
 const INST_NOTE = {
-  b: () => `55 buttons in 3 rows. Row 1 is the one by the bellows, with ${[60, 63, 66, 69].map(m => nameHTML(m)).join(', ')}.`,
-  bass: () => 'Rows are counted from the bellows. The faded buttons at the ends repeat the ones in the middle.'
+  b: () => `Drawn from the front, low notes at the top. The zigzag is the bellows, and row 1 is next to it, with ${[60, 63, 66, 69].map(m => nameHTML(m)).join(', ')}.`,
+  bass: () => 'Drawn from the front. The zigzag is the bellows, and rows are counted from there. The faded buttons at the ends repeat the ones in the middle.'
 };
 const itemsFor = (m, row) => { const r = { helper: 'h', chord: 'c' }[row] || ''; const o = set.prompt === 'mix' ? ['s', 'n'] : [set.prompt === 'name' ? 'n' : 's']; return o.map(p => store.items[`${set.inst}_${p}${r}_${m}`]); };
 const midiOfKey = k => k.m != null ? k.m : 39 + D.mod(k.pc - 3, 12);
@@ -156,7 +163,10 @@ function drawHome() {
   $('range2T').textContent = span([4, 3], [0, 6]); $('range3T').textContent = span([3, 3], [4, 6]);
   $('startNote').textContent = set.start === 'zero' ? 'Best if you are starting from nothing.' : 'Best if you know some notes. The ones you already have are skipped in seconds.';
   $('rangeSet').classList.toggle('hide', bassOn()); $('partSet').classList.toggle('hide', !bassOn());
-  $('partNote').textContent = strict() ? 'Each card says which row to use. The microphone hears the note but not the row, so check that part yourself. Playing on screen checks both.' : 'The microphone hears the note but not the row, so the same note from another row also counts.'; $('anyL').classList.toggle('hide', bassOn());
+  $('partNote').textContent = (strict() ? 'Each card says which row to use. The microphone can usually tell a chord from a bass, but not row 1 from row 2, so check that part yourself. Playing on screen checks every row.' : 'The microphone cannot tell row 1 from row 2, so the same note from row 1 also counts.')
+    + (set.rows.includes('c') ? ' A chord is written as one note with an M for major. Russian books write Б for major, and their М means minor.' : '');
+  $('accNote').innerHTML = `${nameHTML(70)} and ${nameHTML(66)} come early, because many songs need them. The rare ones come last.`;
+  $('accNote').classList.toggle('hide', !set.acc); $('anyL').classList.toggle('hide', bassOn());
   $('goalV').textContent = secs(+set.goal);
   let fl = 0, le = 0, due = 0;
   ids.forEach(id => { const it = store.items[id]; if (!it || !it.st) return; if (it.st === D.REVIEW) { fl++; if (it.due <= today) due++; } else le++; });
@@ -216,7 +226,7 @@ async function micStart() {
   mic.stream = st; mic.src = AC.createMediaStreamSource(st); mic.an = AC.createAnalyser();
   mic.an.fftSize = bassOn() ? 16384 : 8192; mic.src.connect(mic.an);
   mic.buf = new Float32Array(mic.an.fftSize); mic.amb = 0.01; mic.on = true;
-  st.getTracks().forEach(t => { t.onended = () => { if (mic.stream === st) { finish(); $('msg').textContent = 'The microphone was disconnected. Plug it back in and start again.'; } }; });
+  st.getTracks().forEach(t => { t.onended = () => { if (mic.stream === st) { finish(); $(view === 'done' ? 'doneMsg' : 'msg').textContent = 'The microphone was disconnected. Plug it back in and start again.'; } }; });
   try { mic.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* the screen may dim */ }
 }
 function micStop() {
@@ -231,11 +241,11 @@ function micRead() {
   const x = mic.buf, tail = x.subarray(x.length - 2048), rms = D.rmsOf(tail);
   mic.level = rms;
   mic.amb = rms < mic.amb ? rms * 0.2 + mic.amb * 0.8 : mic.amb * 1.0004;    // creeps up slowly, drops quickly
-  const gate = D.clamp(mic.amb * 3, 0.003, 0.02);
+  const gate = Math.max(D.clamp(mic.amb * 3, 0.003, 0.02), S.loud * 0.05);    // far softer than the first note was: somebody talking, not the bayan
   if (rms < gate) return null;
-  const r = bassOn() ? D.detectBass(x, AC.sampleRate) : D.detectTreble(x, AC.sampleRate);
-  return r && r.clarity > 0.7 ? r.midi : null;
+  return (bassOn() ? D.detectBass : D.detectTreble)(x, AC.sampleRate);
 }
+const also = (m, heard, off, row) => D.alsoSounds(mic.buf, AC.sampleRate, m, heard, off, bassOn() ? row : 'right');
 function beep(m) {                                            // two slightly detuned reeds, only when playing on screen
   const c = audio(), t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter();
   f.type = 'lowpass'; f.frequency.value = 2600; g.connect(f); f.connect(c.destination);
@@ -264,7 +274,7 @@ async function start(useMic) {
     try { sessionStorage.removeItem('drill.asked'); } catch (e) { /* fine */ }
   }
   const coach = new D.Coach({ ids: D.deck(deckSet()), items: store.items, goal: +set.goal, probe: set.start === 'some' });
-  S = { coach, mic: useMic, active: 0, len: +set.len * 60e3, log: [], shift: 0, tune: 0, paused: false, phase: 'play', tick: performance.now() };
+  S = { coach, mic: useMic, active: 0, len: +set.len * 60e3, log: [], shift: 0, tune: 0, loud: 0, quiet: 0, rung: null, paused: false, had: new Set(coach.ids.filter(id => coach.st(id) === D.REVIEW)), phase: 'play', tick: performance.now() };
   go('stage');
   layKeys();
   track.reset(); mic.raw = null;
@@ -281,15 +291,15 @@ function layKeys() {
     const chord = k.kind === 'chord';
     if (!S.mic) (chord ? [0, 4, 7] : [0]).forEach(d => beep(m + d));
     if (S.paused || !Q || S.phase !== 'play') return;
-    if (strict() && k.kind !== Q.row && D.mod(m - Q.m, 12) === 0) { if (!Q.over) say(`Right note, wrong row. Go to row ${ROW_NO[Q.row]}.`); return; }
+    if ((strict() ? k.kind !== Q.row : chord) && D.mod(m - Q.m, 12) === 0) { if (!Q.over) wrongRow(); return; }
     if (strict() || !chord) played(D.judge(m, 1e3, Q.m, judging()), m, performance.now(), k.kind);
     else if (!Q.over) say(`That is the ${nameHTML(m)} major chord. Its bass note is beside it, in row 2.`);
   } });
   keys.show(bassOn() ? 48 : 67);
 }
 addEventListener('resize', () => {                             // a phone turned on its side in the middle of a session
-  if (!S || view !== 'stage' || turn() === $('stage').dataset.turn) return;
-  layKeys();
+  if (!S || view !== 'stage') return;
+  if (turn() !== $('stage').dataset.turn) layKeys();
   const m = S.phase === 'cal' ? (bassOn() ? 48 : 60) : Q && Q.hint === 2 && !Q.over ? Q.m : null, row = S.phase === 'cal' ? 'main' : Q && Q.row;
   if (m != null) { keys.mark(m, 'target', row); keys.show(m, row); }
 });
@@ -307,16 +317,18 @@ function calibrate() {
 function calStep(now) {
   const n = track.note;
   if (n == null) { S.heardRaw = []; S.letGo = false; return; }
-  if (S.heardNote !== n) { S.heardNote = n; S.heardRaw = []; }
-  if (mic.raw != null) S.heardRaw.push(mic.raw);
+  if (S.heardNote !== n) { S.heardNote = n; S.heardRaw = []; S.heardLoud = 0; }
+  if (mic.raw != null) { S.heardRaw.push(mic.raw); S.heardLoud = Math.max(S.heardLoud, mic.level); }
   const held = track.held(now), isC = D.mod(n, 12) === 0;
   $('fuse').style.transform = `scaleX(${isC ? Math.min(1, held / 700) : 0})`;
-  if (!isC) { if (held > 350) say(`That sounds like ${nameHTML(n)}. Look for ${nameHTML(60)}.`); return; }
+  if (!isC) { if (held > 350 && track.steady(now, 240, 0.2)) say(`That sounds like ${nameHTML(n)}. Look for ${nameHTML(60)}.`); return; }
   if (S.letGo) return;
   if (held > 150 && (bassOn() || n === 60 || S.oddC === n)) say('That is it. Keep holding.');
   if (held < 700 || S.heardRaw.length < 8) return;
   const raw = [...S.heardRaw].sort((a, b) => a - b)[S.heardRaw.length >> 1], home = bassOn() ? 48 : 60;
-  const shift = Math.round((raw - home) / 12) * 12;
+  let shift = Math.round((raw - home) / 12) * 12;
+  S.tune = raw - home - shift;
+  if (shift > 0 && !bassOn() && also(home, home + shift, S.tune)) shift = 0;    // it was the right C, only its overtone was louder
   /* An Etude has no register switches, so another octave means another button. Insisting on it wins, in case this one differs. */
   if (shift && !bassOn() && S.oddC !== n) {
     S.oddC = n; S.letGo = true; $('fuse').style.transform = 'scaleX(0)';
@@ -324,14 +336,15 @@ function calStep(now) {
     cue('If you are sure it was the lit button, let go and play it again. The page will then follow.');
     return;
   }
-  S.shift = shift; S.tune = raw - home - shift;
+  S.shift = shift; S.loud = S.heardLoud;
+  if (bassOn()) S.low = D.lowShare(mic.buf, AC.sampleRate, home, S.tune);       // what a bass, and not a chord, sounds like here
   const o = S.shift / 12, id = S.coach.ids[0];
   lamp('right'); keys.clear('target'); keys.mark(home, 'hit');
   say('Got it.');
-  cue(bassOn() || !o ? 'Now let go. The first note follows.' : `Your bayan sounds ${Math.abs(o) === 1 ? 'an octave' : 'two octaves'} ${o < 0 ? 'lower' : 'higher'} than written. The page now allows for that.`);
+  cue(bassOn() || !o ? 'Now let go. From here on, hold each note until the screen turns green.' : `Your bayan sounds ${Math.abs(o) === 1 ? 'an octave' : 'two octaves'} ${o < 0 ? 'lower' : 'higher'} than written. The page now allows for that.`);
   if (S.coach.st(id) === D.NEW && D.parse(id).m === home && D.parse(id).row === 'main') { S.coach.answer(id, { kind: 'teach' }, Date.now()); save(); }
   S.phase = 'wait';
-  setTimeout(() => { if (S && view === 'stage') { S.phase = 'play'; track.reset(); S.after = home; next(); } }, 1500);
+  setTimeout(() => { if (S && view === 'stage') { S.phase = 'play'; track.reset(); S.rung = { m: home, row: 'main' }; next(); } }, 1500);
 }
 
 function next() {
@@ -342,21 +355,24 @@ function next() {
   const p = D.parse(c.id), G = +set.goal;
   /* When help arrives. Staff: first the letter, then the key. Letter: straight to the key. */
   const t1 = p.p === 's' ? Math.max(4, 2 * G) : Infinity, t2 = p.p === 's' ? Math.max(7, 3.5 * G) : Math.max(5, 2.5 * G);
+  /* The last note may still be sounding, also when a turn of the bellows has just broken it off. It is not an answer to this
+     card. If only its row is new (a chord after its own bass), the kind of sound has to change first. */
+  const old = track.note != null ? { m: track.note, row: S.rung && S.rung.row } : S.quiet < 250 ? S.rung : null;
+  const stuck = bassOn() && !!old && D.mod(old.m - p.m, 12) === 0 && (old.row === 'chord') !== (p.row === 'chord');
   Q = { ...c, m: p.m, p: p.p, row: p.row, t0: performance.now(), t1: t1 * 1e3, t2: t2 * 1e3, el: 0, hint: 0, fail: false, played: null, over: false,
-        ignore: S.after != null ? S.after : track.note };
-  S.after = null;
+        ignore: old && !stuck ? old.m : null, stuck };
   keys.clear('target', 'played', 'hit');
-  $('ask').innerHTML = Q.p === 's' ? staffSVG(Q.m) : bigHTML(Q.m); $('ans').innerHTML = blank; cue('');
+  $('ask').innerHTML = Q.p === 's' ? staffSVG(Q.m, Q.row) : bigHTML(Q.m, Q.row); $('ans').innerHTML = blank; cue('');
   $('showMe').classList.toggle('hide', c.kind === 'teach');
   if (c.kind === 'teach') { lamp('teach'); say(`New note: ${cardHTML(Q)}. Play it.`); reveal(); }
   else { lamp('wait'); say(strict() ? `Play this ${ROW_WHAT[Q.row]}` : c.kind === 'probe' ? 'New note. Do you know it already?' : 'Play this note'); }
   score();
 }
-const judging = () => ({ anyOctave: set.any || bassOn() });
-const answerHTML = () => Q.p === 's' ? bigHTML(Q.m) : staffSVG(Q.m);
+const judging = () => ({ anyOctave: set.any || bassOn(), left: bassOn() });
+const answerHTML = () => Q.p === 's' ? bigHTML(Q.m, Q.row) : staffSVG(Q.m, Q.row);
 function reveal() {
   Q.hint = 2; $('ans').innerHTML = answerHTML(); keys.mark(Q.m, 'target', Q.row); keys.show(Q.m, Q.row);
-  const where = D.keyPlace(Q.m, set.inst, x => nameHTML(x), strict() ? Q.row : ''), place = D.staffPlace(Q.m, bassOn());
+  const where = D.keyPlace(Q.m, set.inst, x => nameHTML(x), strict() ? Q.row : ''), place = D.staffPlace(Q.m, bassOn(), Q.row);
   cue(`Keyboard: ${where}.<br>Staff: ${place}.`);
   $('fuse').style.transform = 'scaleX(0)';
 }
@@ -370,6 +386,7 @@ function played(v, m, at, row) {
   if (!Q || Q.over) return;
   if (v === 'right') return right(at);
   if (v === 'octave') {
+    Q.off = true;
     say(`Right note, wrong octave. Go ${Q.m > m ? 'higher' : 'lower'}.`);
     return;
   }
@@ -379,12 +396,38 @@ function played(v, m, at, row) {
   else if (Q.played == null) Q.played = m;
   lamp('wrong'); say(`You played ${nameHTML(m)}. This is ${cardHTML(Q)}: play it now.`); reveal();
 }
+/* The wrong octave or the wrong row of the right note is no miss, but such an answer cannot count as a quick one. */
+function wrongRow(heard) {
+  Q.off = true;
+  say(heard ? `That sounded like the ${Q.row === 'chord' ? 'bass. The chord' : `chord. The ${Q.row} bass`} is in row ${ROW_NO[Q.row]}.` : `Right note, wrong row. Go to row ${ROW_NO[Q.row]}.`);
+}
+/* Left hand: the letter is right, but was it a bass or a chord? The other kind is pointed out once, and only when it lasts,
+   since a finger often brushes the row beside it. Played once more, the note counts, in case the page misheard. */
+function rowVerdict(held, now) {
+  if (Q.rowSaid && !Q.stuck) return 'right';
+  if (held < 120) return null;
+  const kind = D.bassOrChord(mic.buf, AC.sampleRate, Q.m, S.tune, S.low);
+  if (kind ? (kind === 'chord') === (Q.row === 'chord') : !Q.stuck) return 'right';
+  if (kind && !Q.rowSaid && !Q.stuck) { Q.other = Q.other || now; if (now - Q.other > 330) return 'row'; }
+  return null;
+}
+/* A second look before the player hears that something was wrong. */
+function verdict(note, held, now) {
+  const v = D.judge(note, held, Q.m, judging()), off = S.shift + S.tune;
+  if (v && !(v === 'right' ? track.steady(now, 100, 0.15) : track.steady(now, 240, 0.2))) return null;
+  if (v === 'octave') return (note > Q.m ? also(Q.m, note, off) : !also(note, Q.m, off)) ? 'right' : v;       // the octave was misheard
+  if (v === 'wrong' && also(Q.m, note, bassOn() ? S.tune : off, Q.row)) {                                    // the right button is down as well
+    if (!Q.two) { Q.two = Q.off = true; say('That sounds like two buttons at once.'); }
+    return null;
+  }
+  return v === 'right' && bassOn() ? rowVerdict(held, now) : v;
+}
 function right(at) {
-  Q.over = true;
+  Q.over = true; S.rung = { m: track.note != null ? track.note : Q.m, row: Q.row };
   const ok = Q.kind !== 'teach' && !Q.fail, rt = Math.max(0.2, (Q.el - Math.max(0, performance.now() - at)) / 1000);
   keys.clear('target', 'played'); keys.mark(Q.m, 'hit', Q.row); $('ans').innerHTML = answerHTML();
   const pid = Q.played == null ? null : S.coach.ids.find(id => { const p = D.parse(id); return p.p === Q.p && p.row === Q.row && (bassOn() ? D.mod(p.m - Q.played, 12) === 0 : p.m === Q.played); });
-  const ev = S.coach.answer(Q.id, { kind: Q.kind, ok, rt, played: pid }, Date.now());
+  const ev = S.coach.answer(Q.id, { kind: Q.kind, ok, rt: Q.off ? Math.max(rt, +set.goal + 0.1) : rt, played: pid }, Date.now());
   if (Q.kind !== 'teach') {
     S.log.push({ id: Q.id, ok, rt, played: Q.played });
     const d = D.dayNo(Date.now()); store.days[d] = (store.days[d] || 0) + 1;
@@ -402,8 +445,10 @@ function right(at) {
   const mine = S;
   setTimeout(() => { if (S === mine && view === 'stage') { S.due = true; if (!S.paused) { S.due = false; next(); } } }, Q.kind === 'teach' ? 900 : ok ? (ev ? 1100 : 480) : 1000);
 }
+/* Fluent now and not when the session began. A note that slipped and came back is no gain. */
+const gained = s => [...new Set(s.coach.fluent)].filter(id => !s.had.has(id) && s.coach.st(id) === D.REVIEW);
 function score() {
-  const f = S.coach.fluent.length, a = S.log.length;
+  const f = gained(S).length, a = S.log.length;
   $('score').innerHTML = a ? `${plural(a, 'answer')}${f ? `, <b>${f} newly fluent</b>` : ''}` : '';
 }
 
@@ -412,8 +457,8 @@ function tick() {
   const now = performance.now(), dt = Math.min(200, now - S.tick); S.tick = now;
   if (S.mic && mic.on) {
     const raw = mic.raw = micRead();
-    const n = raw == null ? null : S.phase === 'cal' ? Math.round(raw) : Math.round(raw - S.shift - S.tune);
-    track.feed(now, n);
+    track.feed(now, raw == null ? null : S.phase === 'cal' ? raw : raw - S.shift - S.tune);
+    S.quiet = track.note == null ? S.quiet + dt : 0;
     $('lvl').firstElementChild.style.transform = `scale(${D.clamp(Math.log10(mic.level / 0.002 + 1) / 2, 0, 1)})`;
     $('heardN').innerHTML = track.note == null ? 'Listening' : `Hearing ${nameHTML(track.note, S.phase !== 'cal')}`;
     if (S.phase === 'cal') return void calStep(now);
@@ -421,20 +466,21 @@ function tick() {
   const left = S.len ? Math.max(0, S.len - S.active) : S.active;
   $('clock').textContent = `${Math.floor(left / 6e4)}:${String(Math.floor(left / 1e3) % 60).padStart(2, '0')}`;
   if (S.phase !== 'play' || !Q) return;
-  if (S.paused) { if (S.paused === 'idle' && S.mic && !document.hidden && track.held(now) > 350) pause(false); return; }
+  if (S.paused) { if (S.paused === 'idle' && S.mic && !document.hidden && track.held(now) > 350 && track.steady(now, 240, 0.2)) pause(false); return; }
   S.active += dt;
   if (Q.over) return;
   Q.el += dt;
   if (S.mic) {
-    /* The last note may still be ringing. It counts again only after a real gap or a different note. */
-    Q.quiet = track.note == null ? (Q.quiet || 0) + dt : 0;
-    if (track.note == null ? Q.quiet > 120 : track.note !== Q.ignore) Q.ignore = null;
+    /* An ignored note counts again only after a real gap, longer than a turn of the bellows, or once another note has settled. */
+    const note = track.note, old = () => note != null && Q.ignore != null && (bassOn() ? D.mod(note - Q.ignore, 12) === 0 : note === Q.ignore);    // a bass is known by its letter only
+    if (S.quiet > 250 || (note != null && !old() && track.held(now) > 150)) Q.ignore = null;
+    if (S.quiet > 120 || (note != null && D.mod(note - Q.m, 12))) Q.stuck = false;
     /* Nobody reacts within a quarter of a second: a wrong note that begins sooner still belongs to the last card. */
-    if (track.note != null && track.since - Q.t0 < 250 && D.judge(track.note, 1e3, Q.m, judging()) !== 'right') Q.ignore = track.note;
-    if (Q.ignore == null && track.note != null) {
-      const v = D.judge(track.note, track.held(now), Q.m, judging());
-      if (v) { const note = track.note; played(v, note, track.since); if (v !== 'right' && track.note === note) Q.ignore = note; if (Q.over) return; }
-    }
+    if (note != null && track.since - Q.t0 < 250 && D.judge(note, 1e3, Q.m, judging()) !== 'right') Q.ignore = note;
+    const v = note == null ? (Q.other && !Q.rowSaid ? 'row' : null) : old() ? null : verdict(note, track.held(now), now);
+    if (note == null || D.mod(note - Q.m, 12)) Q.other = 0;
+    if (v === 'row') { Q.rowSaid = true; Q.stuck = note != null; wrongRow(true); }
+    else if (v) { played(v, note, Q.stuck ? now - 150 : track.since); if (v !== 'right') Q.ignore = note; if (Q.over) return; }
   }
   if (Q.hint < 2) {
     const end = Q.hint === 0 && Q.t1 < Infinity ? Q.t1 : Q.t2, from = Q.hint === 1 ? Q.t1 : 0;
@@ -467,7 +513,7 @@ function finish() {
   if (!S) return;
   const s = S; S = null; Q = null; save(true);
   if (!s.log.length) { go('home'); drawHome(); return; }
-  const ok = s.log.filter(x => x.ok), f = [...new Set(s.coach.fluent)], names = f.map(id => cardHTML(D.parse(id)));
+  const ok = s.log.filter(x => x.ok), names = gained(s).map(id => cardHTML(D.parse(id)));
   $('doneH').innerHTML = names.length === 1 ? `${names[0].replace(/^[a-z]/, c => c.toUpperCase())} is fluent now` : names.length ? `${names.length} more notes are fluent` : s.coach.fresh.length ? `${plural(s.coach.fresh.length, 'new note')} in training` : 'Practice done';
   const third = Math.floor(ok.length / 3), a = median(ok.slice(0, third).map(x => x.rt)), b = median(ok.slice(-third).map(x => x.rt));
   const facts = [[s.log.length, 'answers'], [Math.round(100 * ok.length / s.log.length) + '%', 'right first time'], [ok.length ? secs(median(ok.map(x => x.rt))) : 'None yet', 'typical answer']];
@@ -482,6 +528,7 @@ function finish() {
   $('watch').innerHTML = li.length ? `<h3>Notes to watch</h3><ul>${li.join('')}</ul>` : '';
   const today = D.dayNo(Date.now()), n = s.coach.ids.filter(id => { const it = store.items[id]; return it && (it.st === D.LEARN || (it.st === D.REVIEW && it.due <= today + 1)); }).length;
   $('nextUp').textContent = n ? `${plural(n, 'note')} will be waiting tomorrow. A short session then does more than a longer one now.` : 'Nothing is due tomorrow. New notes are ready whenever you are.';
+  $('doneMsg').textContent = '';
   lastMic = s.mic;
   go('done');
 }
