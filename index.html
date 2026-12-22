@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Accordion note drill</title>
-<meta name="claude:search" content="A practice app that teaches the notes on an accordion. It shows a note on the staff or by name (C D E or Do Re Mi), listens through the microphone while you play it on your own instrument, and uses answer speed plus spaced repetition, like Anki, to choose the next note. Works for chromatic button accordion (C-system and B-system), piano accordion and left-hand basses, with an on-screen keyboard as an alternative. A large screen that changes colour for right, wrong and new notes, so it can be read from a chair with the instrument on.">
+<meta name="claude:search" content="A practice app that teaches the notes on a Tula Etude (Тула Этюд) bayan, a Russian button accordion. It shows a note on the staff or by name (C D E or Do Re Mi), listens through the microphone while you play it on your own instrument, and uses answer speed plus spaced repetition, like Anki, to choose the next note. Covers the three-row right hand (55 buttons, B-system) and three rows of the left hand: helper basses, main basses and major chords. A large screen that changes colour for right, wrong and new notes, so it can be read from a chair with the instrument on.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@600;800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
@@ -50,12 +50,12 @@ a{color:inherit;text-underline-offset:3px}
 .link:hover{color:var(--ink)}
 
 /* ---- Home ---- */
-#home{max-width:1160px;margin:0 auto;padding:clamp(22px,4vw,48px) clamp(16px,4vw,40px) 64px;display:grid;gap:clamp(24px,3.4vw,40px)}
+#home{max-width:1000px;margin:0 auto;padding:clamp(22px,4vw,48px) clamp(16px,4vw,40px) 64px;display:grid;gap:clamp(24px,3.4vw,40px)}
 #home header{display:grid;gap:10px;max-width:46rem}
 h1{font:800 clamp(2.2rem,5.4vw,3.7rem)/1.04 var(--display);letter-spacing:-.015em;text-wrap:balance}
 #home header p{font-size:1.125rem;color:var(--soft);max-width:38rem}
 .cols{display:grid;gap:clamp(24px,3.4vw,44px);grid-template-columns:minmax(0,1fr)}
-@media(min-width:940px){.cols{grid-template-columns:minmax(0,25rem) minmax(0,1fr);align-items:start}}
+@media(min-width:940px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,27rem);align-items:start}}
 .setup{display:grid;gap:20px}
 legend,.lab{font-weight:600;font-size:.95rem;margin-bottom:7px;padding:0;display:block}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
@@ -76,15 +76,15 @@ details{border-top:1.5px solid var(--line);padding-top:12px}
 summary{cursor:pointer;font-weight:600}
 .more{display:grid;gap:16px;padding-top:14px}
 input[type=range]{width:100%;accent-color:var(--ink)}
-.map{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:clamp(16px,2.4vw,26px);display:grid;gap:16px;min-width:0}
+.map{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:clamp(16px,2.4vw,26px);display:grid;grid-template-columns:116px minmax(0,1fr);gap:clamp(16px,2.4vw,30px);min-width:0}
+.side{display:grid;gap:16px;align-content:start}
 .map h2{font:800 1.45rem/1.2 var(--display)}
 .tally{display:flex;flex-wrap:wrap;gap:6px 22px}
 .tally div{display:flex;align-items:baseline;gap:7px}
 .tally b{font:800 1.7rem/1 var(--display)}
 .tally i{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--soft);align-self:center}
 .tally .f i{background:var(--go);border-color:var(--go)} .tally .l i{background:var(--new);border-color:var(--new)}
-.scroll{overflow-x:auto;padding-bottom:4px}
-.scroll svg{display:block;min-width:100%;height:auto}
+#mapKeys svg{display:block;width:100%;height:auto}
 #keyInfo{min-height:1.5em;color:var(--soft)}
 #keyInfo b{color:var(--ink)}
 .how{border-top:1.5px solid var(--line);padding-top:clamp(20px,3vw,32px);display:grid;gap:18px}
@@ -138,21 +138,20 @@ claude-share,claude-comment{--claude-color:var(--ink);--claude-background:var(--
 .k{cursor:pointer}
 .k .face{fill:var(--paper);stroke:#6C667B;stroke-width:1.5}
 .k.dark .face{fill:var(--key-dark)}
-.k.extra .face{fill:none;stroke-dasharray:3 4}
-.k.extra text{fill:currentColor;opacity:.7}
+.k.dup{opacity:.42}
 .k text{font:600 15px var(--body);fill:var(--paper-ink);text-anchor:middle;pointer-events:none}
 .k.dark text{fill:var(--on-dark)}
 .k .acc{font-size:19px;font-weight:400}
-.piano.do .k.dark text{font-size:11px} .piano.do .k.dark .acc{font-size:13px}
 .k .fill{fill:var(--go)} .k.learn .fill{fill:var(--new)}
 .k.learn.dark text.over{fill:#211E2B} .k.done text{fill:#fff}
 .k.sel .face{stroke:var(--ink);stroke-width:4}
 .k.target .face{fill:var(--new);stroke:#fff;stroke-width:3}
+.k.also .face{stroke:var(--new);stroke-width:5}
 .k.played .face{fill:var(--no);stroke:#fff;stroke-width:3}
 .k.hit .face{fill:var(--go);stroke:#fff;stroke-width:3}
 .k.target text{fill:#211E2B}.k.played text,.k.hit text{fill:#fff}
 .k text.q{display:none}
-.k.target text.q,.k.played text.q,.k.hit text.q{display:block}
+.k.target text.q,.k.also text.q,.k.played text.q,.k.hit text.q{display:block}
 .rowno{font:600 14px var(--body);fill:currentColor;opacity:.75;text-anchor:middle}
 
 /* ---- Summary ---- */
@@ -173,17 +172,15 @@ claude-share,claude-comment{--claude-color:var(--ink);--claude-background:var(--
 <main id="home">
   <header>
     <h1>Accordion note drill</h1>
-    <p>A note appears, you play it on your accordion, and the page hears whether you were right and how long you took. It uses both to pick the note you need next.</p>
+    <p>For the Tula Etude bayan. A note appears, you play it, and the page hears whether you were right and how long you took. It uses both to pick the note you need next.</p>
   </header>
   <div class="cols">
     <form class="setup" id="setup">
       <fieldset>
-        <legend>Your keyboard</legend>
+        <legend>Which hand</legend>
         <div class="seg">
-          <label><input type="radio" name="inst" id="inst-c" value="c"><span>Buttons, C-system</span></label>
-          <label><input type="radio" name="inst" id="inst-b" value="b"><span>Buttons, B-system</span></label>
-          <label><input type="radio" name="inst" id="inst-piano" value="piano"><span>Piano keys</span></label>
-          <label><input type="radio" name="inst" id="inst-bass" value="bass"><span>Left-hand basses</span></label>
+          <label><input type="radio" name="inst" id="inst-b" value="b"><span>Right hand</span></label>
+          <label><input type="radio" name="inst" id="inst-bass" value="bass"><span>Left hand</span></label>
         </div>
         <p class="note" id="instNote"></p>
       </fieldset>
@@ -243,17 +240,19 @@ claude-share,claude-comment{--claude-color:var(--ink);--claude-background:var(--
             <label><input type="radio" name="turn" id="turn-up" value="up"><span>Upright, as worn</span></label>
             <label><input type="radio" name="turn" id="turn-flat" value="flat"><span>Lying flat</span></label></div></fieldset>
           <label class="check" id="anyL"><input type="checkbox" id="any"> Accept the right note in any octave</label>
-          <div><button type="button" class="link" id="reset">Forget my progress on this keyboard</button>
+          <div><button type="button" class="link" id="reset">Forget my progress for this hand</button>
             <span id="resetAsk" class="hide">Erase it for good? <button type="button" class="link" id="resetYes">Erase</button> <button type="button" class="link" id="resetNo">Keep</button></span></div>
         </div>
       </details>
     </form>
     <section class="map" aria-labelledby="mapH">
-      <h2 id="mapH">Your notes</h2>
-      <div class="tally" id="tally"></div>
-      <div class="scroll" id="mapKeys"></div>
-      <p id="keyInfo"></p>
-      <p class="foot"><span id="saved"></span></p>
+      <div id="mapKeys"></div>
+      <div class="side">
+        <h2 id="mapH">Your notes</h2>
+        <div class="tally" id="tally"></div>
+        <p id="keyInfo"></p>
+        <p class="foot"><span id="saved"></span></p>
+      </div>
     </section>
   </div>
   <section class="how">

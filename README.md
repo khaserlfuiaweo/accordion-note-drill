@@ -1,15 +1,21 @@
 # Accordion note drill
 
-A web page that teaches you the notes on your accordion. It shows a note, you play it on your own instrument, and it listens through the microphone. How accurately and how fast you answer decides which note comes next.
+A web page that teaches you the notes on a Tula Etude bayan (Тула, «Этюд»), a Russian button accordion. It shows a note, you play it on your own instrument, and it listens through the microphone. How accurately and how fast you answer decides which note comes next.
 
-Works with:
+Note names can be C D E F G or Do Re Mi Fa Sol. Without a microphone, you can play on the screen.
 
-- chromatic button accordion, C-system and B-system
-- piano accordion
-- left-hand basses (main bass row)
-- an on-screen keyboard, if you have no microphone
+## The keyboard it teaches
 
-Note names can be C D E F G or Do Re Mi Fa Sol.
+Rows are counted from the bellows on both sides, as Russian bayan schools do.
+
+| | Row 1, by the bellows | Row 2 | Row 3 |
+| --- | --- | --- | --- |
+| Right hand, 55 buttons, A♯2 to E7 | C E♭ F♯ A | C♯ E G B♭ | D F G♯ B |
+| Left hand, 20 buttons a row | helper basses | main basses | major chords |
+
+The right-hand layout is the B-system. On the left, neighbouring buttons in a row are a fifth apart, with sharps towards the chin. The cards ask for the twelve main basses.
+
+The layout follows the published figures and photos of the Etude-205M2. That model has two more chord rows on the left (minor and seventh), which the page does not show.
 
 ## Run it
 
@@ -19,7 +25,7 @@ The page has no build step and no dependencies. Browsers only allow the micropho
 python -m http.server 8000
 ```
 
-Then open <http://localhost:8000> in Chrome or Edge, press **Start and listen**, and hold middle C when asked. That sets the page to your register and tuning. A single-reed register is heard best.
+Then open <http://localhost:8000> in Chrome or Edge, press **Start and listen**, and hold middle C when asked. That sets the page to your tuning.
 
 ## How it picks the next note
 
@@ -43,8 +49,8 @@ Progress is saved in the browser. When the page runs as a Claude artifact, it is
 
 ## Known limits
 
-- Pitch detection has been tested with synthesized reed sounds in several registers, not yet with a wide range of real accordions.
-- The microphone hears which note sounds, so it cannot tell a main bass from the same note in the counterbass row.
+- Pitch detection has been tested with synthesized reed sounds, not yet with a real Etude.
+- The microphone hears which note sounds, so it cannot tell a main bass from the same note among the helper basses, or from the chord button beside it.
 
 ## Credit
 

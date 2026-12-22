@@ -10,8 +10,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /* ---------- 1. Pitch detection ----------
    YIN: find the shortest shift at which the waveform matches itself.
-   Several reeds an octave apart share the period of the lowest one, so a register that adds a low
-   reed reads an octave down. The coach removes that shift after the player sounds middle C. */
+   The right hand of an Etude has two reeds at the same pitch, so the period is the note itself. */
 function yin(x, sr, fMin, fMax) {
   const N = x.length;
   const tMin = Math.max(2, Math.floor(sr / fMax));
@@ -29,22 +28,13 @@ function yin(x, sr, fMin, fMax) {
   /* The depth of a dip between two samples. High notes last only 15 to 40 samples per period, so the
      true dip usually falls between them and the nearest sample alone would look too shallow. */
   const dip = t => { const a = d[t - 1], b = d[t], c = d[t + 1], den = a + c - 2 * b; return den > 0 ? Math.max(0, b - (a - c) * (a - c) / (8 * den)) : b; };
-  let best = -1;
-  for (let tau = tMin; tau <= tMax; tau++) {
-    if (d[tau] <= d[tau - 1] && d[tau] < d[tau + 1] && dip(tau) < 0.16) { best = tau; break; }
-  }
-  if (best < 0) {
-    let mn = 0.32;
-    for (let tau = tMin; tau <= tMax; tau++) if (d[tau] < mn) { mn = d[tau]; best = tau; }
-    if (best < 0) return null;
-  }
-  /* A quiet low reed under a loud one: twice the period fits clearly better, so take it. */
-  const depth = dip(best);
-  if (depth > 0.04) {
-    let b2 = -1, m2 = 9;
-    for (let tau = Math.max(1, 2 * best - 4); tau <= Math.min(tMax, 2 * best + 4); tau++) if (d[tau] < m2) { m2 = d[tau]; b2 = tau; }
-    if (b2 > 0 && dip(b2) < 0.35 * depth) best = b2;
-  }
+  /* The first dip that is about as deep as the deepest one. Two or three periods fit a note as well as one does,
+     so in a noisy room the deepest dip alone would often land an octave or more too low. */
+  let least = 0.32, best = -1;
+  for (let tau = tMin; tau <= tMax; tau++) if (d[tau] <= d[tau - 1] && d[tau] < d[tau + 1]) least = Math.min(least, dip(tau));
+  if (least >= 0.32) return null;
+  const enough = Math.max(0.16, least + 0.1);
+  for (let tau = tMin; tau <= tMax; tau++) if (d[tau] <= d[tau - 1] && d[tau] < d[tau + 1] && dip(tau) < enough) { best = tau; break; }
   let t0 = best;
   if (best > 1 && best <= tMax) {
     const a = d[best - 1], b = d[best], c = d[best + 1], den = a + c - 2 * b;
@@ -125,12 +115,11 @@ function spell(m, bass) {
 /* Where the note sits on its staff, in words. */
 function staffPlace(m, bass) {
   const p = spell(m, bass).step - (bass ? 18 : 30);          // 0 = bottom line
-  const nth = ['', '1st', '2nd', '3rd', '4th', '5th'];
-  if (p >= 0 && p <= 8) return p % 2 ? `${nth[(p + 1) / 2]} space from the bottom` : `${nth[p / 2 + 1]} line from the bottom`;
+  if (p >= 0 && p <= 8) return p % 2 ? `${nth((p + 1) / 2)} space from the bottom` : `${nth(p / 2 + 1)} line from the bottom`;
   const up = p > 8, k = up ? p - 8 : -p, lines = Math.floor(k / 2), side = up ? 'above' : 'below';
   if (k === 1) return `just ${side} the staff`;
-  if (k % 2 === 0) return lines === 1 ? `on the 1st extra line ${side} the staff` : `on the ${nth[lines]} extra line ${side} the staff`;
-  return `just ${side} the ${nth[lines]} extra line`;
+  if (k % 2 === 0) return lines === 1 ? `on the 1st extra line ${side} the staff` : `on the ${nth(lines)} extra line ${side} the staff`;
+  return `just ${side} the ${nth(lines)} extra line`;
 }
 
 /* Order of introduction: landmarks first (middle C, the G the clef curls round, the E and C that
@@ -158,54 +147,42 @@ function deck(set) {
 }
 function parse(id) { const [inst, p, m] = id.split('_'); return { inst, p, m: +m, bass: inst === 'bass' }; }
 
-/* Keyboards. Every key has a place along the pitch direction (a) and across towards the outer edge (b),
-   so the same drawing can lie flat or stand upright as the instrument does when worn. */
-const ROW_OF = {
-  c: m => ({ 0: 1, 1: 2, 2: 3 })[mod(m, 3)],                 // C-system: C is in row 1, at the outer edge
-  b: m => ({ 0: 3, 1: 2, 2: 1 })[mod(m, 3)]                  // B-system: C is in row 3, by the bellows
-};
-function board(inst, range) {
+/* The instrument: a Tula Etude bayan. Rows are counted from the bellows on both sides, as Russian bayan schools do.
+   Right hand: 55 buttons from A♯2 to E7, B-system. Row 1 has C E♭ F♯ A, row 2 C♯ E G B♭, row 3 D F G♯ B.
+   Left hand: the three rows nearest the bellows, which are helper basses, main basses and major chords. Each has
+   20 buttons a fifth apart, sharps towards the chin. A helper bass is a major third above the main bass beside it.
+   Every button has a place along the keyboard (a) and across it (b, smallest by the bellows). Lying flat, the drawing
+   shows the buttons from the front. Upright, it shows them as the player has them, so the left hand is turned round. */
+const LOW = 46, HIGH = 100, ACROSS = [26, 78, 130];
+const rowOf = m => mod(m, 3) + 1;
+function board(inst) {
   const keys = [];
   if (inst === 'bass') {
-    FIFTHS.forEach((pc, i) => {
-      const third = mod(pc + 4, 12);
-      keys.push({ pc: third, extra: true, a: 30 + i * 56, b: 26, r: 19 });
-      keys.push({ pc, a: 52 + i * 56, b: 80, r: 23 });
-    });
-    return { type: 'bass', keys, A: 52 + 11 * 56 + 34, B: 112 };
+    for (let i = 0; i < 20; i++) {
+      const fifths = i - 8, root = mod(fifths * 7, 12), dup = fifths < -5 || fifths > 6;     // the ends repeat the middle twelve
+      ['helper', 'main', 'chord'].forEach((kind, r) => {
+        const pc = kind === 'helper' ? mod(root + 4, 12) : root;
+        keys.push({ kind, pc, dup, white: isNatural(pc), a: 28 + i * 56 + r * 22, b: ACROSS[r], r: 22 });
+      });
+    }
+    return { type: 'bass', keys, A: 19 * 56 + 44 + 56, B: 156, turned: true };
   }
-  const lo = 53, hi = { 1: 77, 2: 86, 3: 91 }[range];
-  if (inst === 'piano') {
-    let w = 0;
-    for (let m = lo; m <= hi; m++) if (isNatural(m)) keys.push({ m, white: true, a: 40 * w++, b: 0, w: 40, h: 150 });
-    const at = m => keys.find(k => k.m === m).a;
-    for (let m = lo; m <= hi; m++) if (!isNatural(m) && m + 1 <= hi) keys.push({ m, white: false, a: at(m + 1) - 13, b: 0, w: 26, h: 94 });
-    return { type: 'piano', keys, A: 40 * w, B: 150 };
+  for (let m = LOW; m <= HIGH; m++) {
+    const row = rowOf(m);
+    keys.push({ m, row, white: isNatural(m), a: 28 + 56 * ((m - LOW) / 3 + (row - 2) / 6), b: ACROSS[row - 1], r: 23 });
   }
-  let mn = 1e9, mx = -1e9;
-  for (let m = lo; m <= hi; m++) {
-    const row = ROW_OF[inst](m);
-    const a = 56 * ((m - 60) / 3 + (inst === 'c' ? row - 1 : 3 - row) / 6);
-    keys.push({ m, row, white: isNatural(m), a, b: 26 + (3 - row) * 52, r: 23 });
-    mn = Math.min(mn, a); mx = Math.max(mx, a);
-  }
-  keys.forEach(k => { k.a = k.a - mn + 28; });
-  return { type: 'button', keys, A: mx - mn + 56, B: 156 };
+  return { type: 'button', keys, A: 56 * (HIGH - LOW) / 3 + 56, B: 156 };
 }
-const PIANO_CUE = ['left of the pair of black keys', 'first of the pair of black keys', 'between the pair of black keys', 'second of the pair of black keys',
-  'right of the pair of black keys', 'left of the three black keys', 'first of the three black keys', 'after the first of the three black keys',
-  'middle of the three black keys', 'before the last of the three black keys', 'last of the three black keys', 'right of the three black keys'];
+const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 /* Where the note is on the instrument, in words. name(m) gives a letter. */
 function keyPlace(m, inst, name) {
   const pc = mod(m, 12);
-  if (inst === 'piano') return PIANO_CUE[pc];
   if (inst === 'bass') {
     const d = FIFTHS.indexOf(pc) - FIFTHS.indexOf(0);
-    if (!d) return 'main bass row, the marked button';
-    return `main bass row, ${Math.abs(d)} ${d > 0 ? 'up' : 'down'} from ${name(48)}`;
+    return `row 2, ${d ? `${Math.abs(d)} ${d > 0 ? 'up' : 'down'} from ${name(48)}` : '12th from the top, usually a marked button'}. The same note is in row 1, beside ${name(48 + mod(pc - 4, 12))}`;
   }
-  const row = ROW_OF[inst](m), mates = [3, 6, 9].map(k => name(m + k)).join(', ');
-  return `row ${row}${row === 1 ? ', outer edge' : row === 3 ? ', by the bellows' : ', in the middle'}, with ${mates}`;
+  const row = rowOf(m), first = [48, 46, 47][row - 1], mates = [3, 6, 9].map(k => name(m + k)).join(', ');
+  return `row ${row}${['', ', by the bellows', ', in the middle', ', outer edge'][row]}, ${nth((m - first) / 3 + 1)} from the top. This row also has ${mates}`;
 }
 
 /* ---------- 4. The coach ----------

@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const D = window.Drill, $ = id => document.getElementById(id);
-const DEFAULTS = { inst: 'c', prompt: 'staff', start: 'zero', range: '2', acc: true, len: '5', goal: 2.5, names: 'abc', turn: '', any: false };
+const DEFAULTS = { inst: 'b', prompt: 'staff', start: 'zero', range: '2', acc: true, len: '5', goal: 2.5, names: 'abc', turn: '', any: false };
 const KEY = 'accordion-note-drill.v1';
 
 /* ---------- Saved progress ----------
@@ -20,6 +20,11 @@ function merge(from) {
   for (const [id, it] of Object.entries(store.items)) if (!items[id] || (it.last || 0) > (items[id].last || 0)) mine = true;
   for (const [d, n] of Object.entries((from && from.days) || {})) store.days[d] = Math.max(store.days[d] || 0, n);
   return mine;                                              // true when this browser knows something newer
+}
+/* Copies saved by earlier versions may name a keyboard this page no longer has. What was learned as "C-system" is kept. */
+function tidy() {
+  if (!['b', 'bass'].includes(store.set.inst)) store.set.inst = 'b';
+  for (const [id, it] of Object.entries(store.items)) if (id.startsWith('c_') && !store.items['b' + id.slice(1)]) store.items['b' + id.slice(1)] = { ...it };
 }
 function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private window */ } }
 function save(now) {
@@ -42,6 +47,7 @@ try {
   const s = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (s) { visitedHere = true; Object.assign(store.set, s.set); store.items = s.items || {}; store.days = s.days || {}; }
 } catch (e) { /* start empty */ }
+tidy();
 savedTo('browser');
 (async () => {
   try {
@@ -54,7 +60,8 @@ savedTo('browser');
     ref.onSnapshot(snap => {
       const data = snap.exists ? snap.data() : null;
       const newer = merge(data);
-      if (first && data && data.set && !visitedHere) { Object.assign(store.set, data.set); fillForm(); }
+      if (first && data && data.set && !visitedHere) { Object.assign(store.set, data.set); tidy(); fillForm(); }
+      tidy();
       if (data) first = false;
       if (!snap.metadata.fromCache) {
         if (!refReady) { refReady = true; savedTo('account'); if (newer) { dirty = true; push(); } }
@@ -98,73 +105,56 @@ function staffSVG(m) {
 /* ---------- Drawing: keyboards ---------- */
 let clipN = 0;
 function drawKeys(host, o) {
-  const b = D.board(set.inst, +set.range), up = o.up && b.type !== 'bass', pad = b.type === 'button' ? 26 : 4;
+  const b = D.board(set.inst), left = b.type === 'bass', up = o.up, pad = 26;
   const W = up ? b.B : b.A, H = up ? b.A : b.B, g = [];
+  const at = (along, across) => !up ? [along, across] : b.turned ? [b.B - across, b.A - along] : [across, along];
   b.keys.forEach((k, i) => {
-    const m = k.m, dark = b.type !== 'bass' && !k.white, f = !k.extra && o.fill ? o.fill(k) : null;
-    const cls = ['k', dark && 'dark', k.extra && 'extra', f && f.v > 0 && (f.v >= 0.7 ? 'done' : 'learn')].filter(Boolean).join(' ');
-    const label = `<text class="${o.names ? '' : 'q'}${f && f.v > 0.45 ? ' over' : ''}" `;
-    const nm = b.type === 'bass' ? nameHTMLsvg(k.pc + 48) : nameHTMLsvg(m);
-    let shape, txt, fill = '';
-    if (b.type === 'piano') {
-      const [x, y, w, h] = up ? [k.b, k.a, k.h, k.w] : [k.a, k.b, k.w, k.h];
-      shape = `<rect class="face" x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="4"/>`;
-      if (f && f.v > 0) fill = up ? `<rect class="fill" x="${x + w * (1 - f.v) + 2}" y="${y + 2}" width="${w * f.v - 4}" height="${h - 4}" rx="3"/>` : `<rect class="fill" x="${x + 2}" y="${y + h * (1 - f.v) + 2}" width="${w - 4}" height="${h * f.v - 4}" rx="3"/>`;
-      txt = up ? `${label}x="${x + w - 17}" y="${y + h / 2 + 5}">${nm}</text>` : `${label}x="${x + w / 2}" y="${y + h - 13}">${nm}</text>`;
-    } else {
-      const [x, y] = up ? [k.b, k.a] : [k.a, k.b], id = 'c' + (++clipN);
-      shape = `<circle class="face" cx="${x}" cy="${y}" r="${k.r}"/>`;
-      if (f && f.v > 0) fill = `<clipPath id="${id}"><circle cx="${x}" cy="${y}" r="${k.r - 2}"/></clipPath><rect class="fill" clip-path="url(#${id})" x="${x - k.r}" y="${y + k.r - 2 * k.r * f.v}" width="${2 * k.r}" height="${2 * k.r * f.v}"/>`;
-      txt = `${label}x="${x}" y="${y + 5}">${nm}</text>`;
-    }
-    g.push(`<g class="${cls}" data-i="${i}">${shape}${fill}${txt}</g>`);
+    const f = o.fill && (!left || (k.kind === 'main' && !k.dup)) ? o.fill(k) : null, [x, y] = at(k.a, k.b), id = 'c' + (++clipN);
+    const cls = ['k', !k.white && 'dark', k.dup && 'dup', f && f.v > 0 && (f.v >= 0.7 ? 'done' : 'learn')].filter(Boolean).join(' ');
+    const fill = f && f.v > 0 ? `<clipPath id="${id}"><circle cx="${x}" cy="${y}" r="${k.r - 2}"/></clipPath><rect class="fill" clip-path="url(#${id})" x="${x - k.r}" y="${y + k.r - 2 * k.r * f.v}" width="${2 * k.r}" height="${2 * k.r * f.v}"/>` : '';
+    g.push(`<g class="${cls}" data-i="${i}"><circle class="face" cx="${x}" cy="${y}" r="${k.r}"/>${fill}<text class="${o.names ? '' : 'q'}${f && f.v > 0.45 ? ' over' : ''}" x="${x}" y="${y + 5}">${nameHTMLsvg(left ? k.pc + 48 : k.m)}</text></g>`);
   });
-  if (b.type === 'button') [3, 2, 1].forEach((r, i) => { const q = 26 + i * 52; g.push(up ? `<text class="rowno" x="${q}" y="-8">${r}</text>` : `<text class="rowno" x="-13" y="${q + 5}">${r}</text>`); });
+  [1, 2, 3].forEach(r => { const c = 52 * r - 26; g.push(up ? `<text class="rowno" x="${at(0, c)[0]}" y="-8">${r}</text>` : `<text class="rowno" x="-13" y="${c + 5}">${r}</text>`); });
   const vb = up ? `0 ${-pad} ${W} ${H + pad + 4}` : `${-pad} -2 ${W + pad + 4} ${H + 4}`;
-  host.innerHTML = `<svg class="${b.type} ${set.names}" viewBox="${vb}" role="group" aria-label="Keyboard" style="${up ? '' : `min-width:${Math.round(b.A * (o.min || 0.62))}px`}">${g.join('')}</svg>`;
-  const els = [...host.querySelectorAll('.k')];
-  const find = m => els.filter(e => { const k = b.keys[+e.dataset.i]; return b.type === 'bass' ? !k.extra && k.pc === D.mod(m, 12) : k.m === m; });
-  const note = e => { const k = b.keys[+e.target.closest('.k').dataset.i]; return b.type === 'bass' ? k.pc + 48 : k.m; };
-  if (o.press) els.forEach(e => {
-    e.addEventListener('pointerdown', ev => { ev.preventDefault(); o.press(note(ev)); });
-  });
+  host.innerHTML = `<svg viewBox="${vb}" role="group" aria-label="${left ? 'Left' : 'Right'}-hand keyboard" style="${up ? '' : `min-width:${Math.round(b.A * 0.62)}px`}">${g.join('')}</svg>`;
+  const els = [...host.querySelectorAll('.k')], key = e => b.keys[+e.dataset.i];
+  const find = (m, kind) => els.filter(e => { const k = key(e); return left ? k.kind === kind && !k.dup && k.pc === D.mod(m, 12) : k.m === m; });
+  if (o.press) els.forEach(e => e.addEventListener('pointerdown', ev => { ev.preventDefault(); const k = key(e); o.press(left ? k.pc + 48 : k.m, k); }));
   return {
-    mark(m, c) { find(m).forEach(e => { e.classList.add(c); }); },
-    clear(...c) { els.forEach(e => e.classList.remove(...c)); },
-    show(m) { const e = find(m)[0], s = host; if (e && s.scrollWidth > s.clientWidth + 4) { const r = e.getBoundingClientRect(), q = s.getBoundingClientRect(); s.scrollLeft += r.left + r.width / 2 - q.left - q.width / 2; } }
+    mark(m, c) { find(m, 'main').forEach(e => e.classList.add(c)); if (left && c === 'target') find(m, 'helper').forEach(e => e.classList.add('also')); },
+    clear(...c) { els.forEach(e => e.classList.remove(...c, ...(c.includes('target') ? ['also'] : []))); },
+    show(m) { const e = find(m, 'main')[0], s = host; if (e && s.scrollWidth > s.clientWidth + 4) { const r = e.getBoundingClientRect(), q = s.getBoundingClientRect(); s.scrollLeft += r.left + r.width / 2 - q.left - q.width / 2; } }
   };
 }
 const nameHTMLsvg = m => { const s = D.spell(m, bassOn()); return D.LETTERS[set.names][s.li] + (s.acc ? `<tspan class="acc" dy="-4">${s.acc > 0 ? '♯' : '♭'}</tspan>` : ''); };
 
 /* ---------- Home ---------- */
 let view = 'home', homeKeys = null;
-const turn = () => set.inst === 'bass' ? 'flat' : innerWidth < 760 ? 'flat' : (set.turn || (set.inst === 'piano' ? 'flat' : 'up'));
+const turn = () => innerWidth < 760 ? 'flat' : set.turn || 'up';
 function fillForm() {
   ['inst', 'prompt', 'start', 'range', 'len', 'names'].forEach(n => { const e = $(`${n}-${set[n]}`); if (e) e.checked = true; });
-  $('turn-' + (set.turn || (set.inst === 'piano' ? 'flat' : 'up'))).checked = true;
+  $('turn-' + (set.turn || 'up')).checked = true;
   $('acc').checked = set.acc; $('any').checked = set.any; $('goal').value = set.goal;
 }
 const INST_NOTE = {
-  c: c => c + ' sits in row 1, at the outer edge. On a five-row instrument, use the three main rows: the other two repeat them.',
-  b: c => c + ' sits in row 3, by the bellows. On a five-row instrument, use the three outer rows: the other two repeat them.',
-  piano: () => 'Right-hand piano keyboard.',
-  bass: () => 'The main bass row. The microphone hears which note sounds, so it cannot tell a main bass from the same note in the counterbass row.'
+  b: () => `55 buttons in 3 rows. Row 1 is the one by the bellows, with ${[60, 63, 66, 69].map(m => nameHTML(m)).join(', ')}.`,
+  bass: () => 'Row 1, by the bellows, has the helper basses. Row 2 has the main basses, which are the ones you are asked for. Row 3 has the major chords. The microphone hears which note sounds, not which row it came from.'
 };
 const itemsFor = m => { const o = set.prompt === 'mix' ? ['s', 'n'] : [set.prompt === 'name' ? 'n' : 's']; return o.map(p => store.items[`${set.inst}_${p}_${m}`]); };
 const midiOfKey = (k, ms) => k.m != null ? k.m : ms.find(m => D.mod(m, 12) === k.pc);
 function drawHome() {
   const ids = D.deck(deckSet()), today = D.dayNo(Date.now()), ms = [...new Set(ids.map(id => D.parse(id).m))];
-  $('instNote').textContent = INST_NOTE[set.inst](D.LETTERS[set.names][0]);
+  $('instNote').innerHTML = INST_NOTE[set.inst]();
   const span = (a, b) => D.LETTERS[set.names][a[0]] + a[1] + ' to ' + D.LETTERS[set.names][b[0]] + b[1];
   $('range2T').textContent = span([4, 3], [0, 6]); $('range3T').textContent = span([3, 3], [4, 6]);
   $('startNote').textContent = set.start === 'zero' ? 'Best if you are starting from nothing.' : 'Best if you know some notes. The ones you already have are skipped in seconds.';
-  $('rangeSet').classList.toggle('hide', bassOn()); $('turnSet').classList.toggle('hide', bassOn()); $('anyL').classList.toggle('hide', bassOn());
+  $('rangeSet').classList.toggle('hide', bassOn()); $('anyL').classList.toggle('hide', bassOn());
   $('goalV').textContent = secs(+set.goal);
   let fl = 0, le = 0, due = 0;
   ids.forEach(id => { const it = store.items[id]; if (!it || !it.st) return; if (it.st === D.REVIEW) { fl++; if (it.due <= today) due++; } else le++; });
   $('tally').innerHTML = `<div class="f"><i></i><b>${fl}</b> fluent</div><div class="l"><i></i><b>${le}</b> in training</div><div><i></i><b>${ids.length - fl - le}</b> to go</div>${due ? `<div><b>${due}</b> due for review</div>` : ''}`;
   const str = m => { const a = itemsFor(m).map(D.strength); return a.reduce((x, y) => x + y, 0) / a.length; };
-  homeKeys = drawKeys($('mapKeys'), { names: true, min: 0.86, fill: k => { const m = midiOfKey(k, ms); return m != null && ms.includes(m) ? { v: str(m) } : { v: 0 }; }, press: m => info(bassOn() ? ms.find(x => D.mod(x, 12) === D.mod(m, 12)) : m) });
+  homeKeys = drawKeys($('mapKeys'), { names: true, up: true, fill: k => { const m = midiOfKey(k, ms); return m != null && ms.includes(m) ? { v: str(m) } : { v: 0 }; }, press: m => info(bassOn() ? ms.find(x => D.mod(x, 12) === D.mod(m, 12)) : m) });
   const fresh = ids.filter(id => !store.items[id] || !store.items[id].st).slice(0, 4);
   $('keyInfo').innerHTML = fresh.length ? `${fl + le ? 'Next new' : 'You start with'}: <b>${fresh.map(id => nameHTML(D.parse(id).m, true)).join(', ')}</b>. Tap a key to see how that note is doing.` : 'Every note here has been introduced. Tap a key to see how it is doing.';
 }
@@ -191,7 +181,6 @@ $('setup').addEventListener('change', e => {
   if (t.type === 'radio') set[t.name] = t.value;
   else if (t.id === 'acc' || t.id === 'any') set[t.id] = t.checked;
   else if (t.id === 'goal') set.goal = +t.value;
-  if (t.name === 'inst') { set.turn = ''; fillForm(); }
   $('msg').textContent = '';
   save(); drawHome();
 });
@@ -276,7 +265,14 @@ async function start(useMic) {
 function layKeys() {
   const t = turn();
   $('stage').dataset.turn = t;
-  keys = drawKeys($('keys'), { up: t === 'up', press: m => { if (!S.mic) beep(m); if (!S.paused && Q && S.phase === 'play') played(D.judge(m, 1e3, Q.m, judging()), m, performance.now()); } });
+  keys = drawKeys($('keys'), { up: t === 'up', press: (m, k) => {
+    const chord = k.kind === 'chord';
+    if (!S.mic) (chord ? [0, 4, 7] : [0]).forEach(d => beep(m + d));
+    if (S.paused || !Q || S.phase !== 'play') return;
+    if (!chord) played(D.judge(m, 1e3, Q.m, judging()), m, performance.now());
+    else if (!Q.over) say(`That is the ${nameHTML(m)} major chord. Its bass note is beside it, in row 2.`);
+  } });
+  keys.show(bassOn() ? 48 : 67);
 }
 addEventListener('resize', () => {                             // a phone turned on its side in the middle of a session
   if (!S || view !== 'stage' || turn() === $('stage').dataset.turn) return;
@@ -285,32 +281,41 @@ addEventListener('resize', () => {                             // a phone turned
   if (m != null) { keys.mark(m, 'target'); keys.show(m); }
 });
 
-/* Middle C first. It tells us two things: how far this register sounds from the written note, and how the reeds are tuned. */
+/* Middle C first. It tells us how the reeds are tuned, and that the player starts from the right button. */
 function calibrate() {
   S.phase = 'cal'; S.heardRaw = []; Q = null;
   const m = bassOn() ? 48 : 60;
   lamp('teach'); say(bassOn() ? `First, hold the ${nameHTML(m)} bass` : `First, hold middle ${nameHTML(m)}`);
   $('ask').innerHTML = staffSVG(m); $('ans').innerHTML = bigHTML(m);
-  cue(D.keyPlace(m, set.inst, x => nameHTML(x)).replace(/^./, c => c.toUpperCase()) + (bassOn() ? '. This sets the page to your tuning.' : '. This sets the page to your register and tuning. One reed (the clarinet switch) is heard best.'));
+  cue(D.keyPlace(m, set.inst, x => nameHTML(x)).replace(/^./, c => c.toUpperCase()) + '. This sets the page to your tuning.');
   $('fuse').style.transform = 'scaleX(0)'; $('showMe').classList.add('hide');
   keys.clear('target', 'played', 'hit'); keys.mark(m, 'target'); keys.show(m);
 }
 function calStep(now) {
   const n = track.note;
-  if (n == null) { S.heardRaw = []; return; }
+  if (n == null) { S.heardRaw = []; S.letGo = false; return; }
   if (S.heardNote !== n) { S.heardNote = n; S.heardRaw = []; }
   if (mic.raw != null) S.heardRaw.push(mic.raw);
   const held = track.held(now), isC = D.mod(n, 12) === 0;
   $('fuse').style.transform = `scaleX(${isC ? Math.min(1, held / 700) : 0})`;
   if (!isC) { if (held > 350) say(`That sounds like ${nameHTML(n)}. Look for ${nameHTML(60)}.`); return; }
-  if (held > 150) say('That is it. Keep holding.');
+  if (S.letGo) return;
+  if (held > 150 && (bassOn() || n === 60 || S.oddC === n)) say('That is it. Keep holding.');
   if (held < 700 || S.heardRaw.length < 8) return;
   const raw = [...S.heardRaw].sort((a, b) => a - b)[S.heardRaw.length >> 1], home = bassOn() ? 48 : 60;
-  S.shift = Math.round((raw - home) / 12) * 12; S.tune = raw - home - S.shift;
+  const shift = Math.round((raw - home) / 12) * 12;
+  /* An Etude has no register switches, so another octave means another button. Insisting on it wins, in case this one differs. */
+  if (shift && !bassOn() && S.oddC !== n) {
+    S.oddC = n; S.letGo = true; $('fuse').style.transform = 'scaleX(0)';
+    say(`That is ${nameHTML(n, true)}. Middle ${nameHTML(60)} is ${shift > 0 ? 'lower, nearer the top' : 'higher, further down'}.`);
+    cue('If you are sure it was the lit button, let go and play it again. The page will then follow.');
+    return;
+  }
+  S.shift = shift; S.tune = raw - home - shift;
   const o = S.shift / 12, id = S.coach.ids[0];
   lamp('right'); keys.clear('target'); keys.mark(home, 'hit');
   say('Got it.');
-  cue(bassOn() ? 'Now let go. The first note follows.' : o ? `Your register sounds ${Math.abs(o) === 1 ? 'an octave' : 'two octaves'} ${o < 0 ? 'lower' : 'higher'} than written. The page now allows for that.` : 'Your register sounds as written.');
+  cue(bassOn() || !o ? 'Now let go. The first note follows.' : `Your bayan sounds ${Math.abs(o) === 1 ? 'an octave' : 'two octaves'} ${o < 0 ? 'lower' : 'higher'} than written. The page now allows for that.`);
   if (S.coach.st(id) === D.NEW && D.parse(id).m === home) { S.coach.answer(id, { kind: 'teach' }, Date.now()); save(); }
   S.phase = 'wait';
   setTimeout(() => { if (S && view === 'stage') { S.phase = 'play'; track.reset(); S.after = home; next(); } }, 1500);
@@ -352,11 +357,7 @@ function played(v, m, at) {
   if (!Q || Q.over) return;
   if (v === 'right') return right(at);
   if (v === 'octave') {
-    /* Playing the very same note again means "no, this is the one": the register was changed, so follow it. */
-    if (S.mic && Q.oct === m) { S.shift += m - Q.m; track.reset(); S.moved = true; return right(at); }
-    Q.oct = m;
     say(`Right note, wrong octave. Go ${Q.m > m ? 'higher' : 'lower'}.`);
-    if (S.mic) cue('Changed the register? Then play the same note again and the page will follow.');
     return;
   }
   keys.clear('played'); keys.mark(m, 'played');
@@ -382,9 +383,8 @@ function right(at) {
   else if (!ok) { say(`Yes, ${nm}.`); cue('You will see it again shortly.'); }
   else {
     say(`Yes. ${secs(rt)}`);
-    cue(S.moved ? 'The page now follows your new register.' : ev === 'fluent' ? `${nm} is fluent now. It comes back tomorrow.` : ev === 'known' ? `You already know ${nm}. Moving on.` : rt > 2 * set.goal ? 'Right, but slow. It will come round again.' : '');
+    cue(ev === 'fluent' ? `${nm} is fluent now. It comes back tomorrow.` : ev === 'known' ? `You already know ${nm}. Moving on.` : rt > 2 * set.goal ? 'Right, but slow. It will come round again.' : '');
   }
-  S.moved = false;
   score();
   const mine = S;
   setTimeout(() => { if (S === mine && view === 'stage') { S.due = true; if (!S.paused) { S.due = false; next(); } } }, Q.kind === 'teach' ? 900 : ok ? (ev ? 1100 : 480) : 1000);
