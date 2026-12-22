@@ -114,6 +114,8 @@ function spell(m, bass) {
 }
 /* Where the note sits on its staff, in words. */
 function staffPlace(m, bass) {
+  const o = ottava(m, bass);
+  if (o) return `${staffPlace(m - 12 * o)}, and the ${o > 0 ? '8va' : '8vb'} sign makes it an octave ${o > 0 ? 'higher' : 'lower'}`;
   const p = spell(m, bass).step - (bass ? 18 : 30);          // 0 = bottom line
   if (p >= 0 && p <= 8) return p % 2 ? `${nth((p + 1) / 2)} space from the bottom` : `${nth(p / 2 + 1)} line from the bottom`;
   const up = p > 8, k = up ? p - 8 : -p, lines = Math.floor(k / 2), side = up ? 'above' : 'below';
@@ -124,9 +126,11 @@ function staffPlace(m, bass) {
 
 /* Order of introduction: landmarks first (middle C, the G the clef curls round, the E and C that
    frame them), then the gaps between, then outwards, then sharps and flats in the same order. */
-const NAT = [60, 67, 64, 72, 62, 65, 69, 71, 74, 76, 77, 79, 57, 59, 55, 81, 83, 84, 53, 86, 88, 89, 91];
-const ACC = [66, 70, 63, 61, 68, 78, 75, 73, 58, 80, 82, 56, 85, 87, 54, 90];
-const RANGE = { 1: [60, 72], 2: [55, 84], 3: [53, 91] };
+const NAT = [60, 67, 64, 72, 62, 65, 69, 71, 74, 76, 77, 79, 57, 59, 55, 81, 83, 84, 53, 86, 88, 89, 91, 52, 93, 50, 95, 48, 96, 47, 98, 100];
+const ACC = [66, 70, 63, 61, 68, 78, 75, 73, 58, 80, 82, 56, 85, 87, 54, 90, 51, 92, 49, 94, 46, 97, 99];
+const RANGE = { 1: [60, 72], 2: [55, 84], 3: [53, 91], 4: [46, 100] };
+/* The far ends of the right hand are printed an octave nearer the staff, under 8va (high) or over 8vb (low). */
+const ottava = (m, bass) => bass ? 0 : m > 91 ? 1 : m < 53 ? -1 : 0;
 /* Left hand, main bass row, outwards from the marked C button: C G F D B♭ A E♭ E A♭ B D♭ F♯.
    Written between E♭2 and D3, the lower half of the bass staff, where bass notes are printed. */
 const BASS = [48, 43, 41, 50, 46, 45, 39, 40, 44, 47, 49, 42];
@@ -286,6 +290,6 @@ function strength(it) {
   return 0.75 + 0.25 * clamp(Math.log(Math.max(1, it.S)) / Math.log(30), 0, 1);
 }
 
-root.Drill = { hz, toMidi, mod, clamp, rmsOf, detectTreble, detectBass, Tracker, judge, HOLD, LETTERS, spell, isNatural, staffPlace, deck, parse, board, keyPlace,
+root.Drill = { hz, toMidi, mod, clamp, rmsOf, detectTreble, detectBass, Tracker, judge, HOLD, LETTERS, spell, isNatural, staffPlace, ottava, deck, parse, board, keyPlace,
   Coach, strength, dayNo, fsrs, recallAt, NEW, LEARN, REVIEW, FIFTHS };
 })(typeof window !== 'undefined' ? window : globalThis);

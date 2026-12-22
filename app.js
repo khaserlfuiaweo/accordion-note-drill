@@ -92,8 +92,8 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /* ---------- Drawing: staff ---------- */
 function staffSVG(m) {
-  const bass = bassOn(), sp = 10, s = D.spell(m, bass), p = s.step - (bass ? 18 : 30), y = q => -q * sp / 2;
-  const top = bass ? -5.6 : set.range === '3' ? -9 : set.range === '2' ? -7 : -6, bot = bass ? 2.6 : 3.6;
+  const bass = bassOn(), sp = 10, o = D.ottava(m, bass), s = D.spell(m - 12 * o, bass), p = s.step - (bass ? 18 : 30), y = q => -q * sp / 2;
+  const top = bass ? -5.6 : +set.range > 2 ? -9 : set.range === '2' ? -7 : -6, bot = bass ? 2.6 : 3.6;
   const x = 92, W = 128, out = [];
   for (let i = 0; i < 5; i++) out.push(`<line x1="4" x2="${W - 4}" y1="${-i * sp}" y2="${-i * sp}"/>`);
   for (let q = -2; q >= p; q -= 2) out.push(`<line x1="${x - 11}" x2="${x + 11}" y1="${y(q)}" y2="${y(q)}"/>`);
@@ -102,9 +102,10 @@ function staffSVG(m) {
   const head = `<ellipse cx="${x}" cy="${y(p)}" rx="6.7" ry="4.6" transform="rotate(-20 ${x} ${y(p)})" fill="currentColor"/>
     <line x1="${sx}" x2="${sx}" y1="${y(p) + (down ? 1.5 : -1.5)}" y2="${y(p) + (down ? len : -len)}" stroke-width="1.5"/>`;
   const acc = s.acc ? `<text x="${x - 12}" y="${y(p) + 4.6}" text-anchor="end" font-size="34" dominant-baseline="alphabetic">${s.acc > 0 ? '♯' : '♭'}</text>` : '';
+  const eight = o ? `<text x="${x}" y="${o > 0 ? y(p) - 9 : y(p) + 18}" text-anchor="middle" style="font:italic 600 11px var(--display)">${o > 0 ? '8va' : '8vb'}</text>` : '';
   const clef = `<text x="8" y="${bass ? -4 : 0}" font-size="40">${bass ? '𝄢' : '𝄞'}</text>`;
   return `<svg viewBox="0 ${top * sp} ${W} ${(bot - top) * sp}" role="img" aria-label="Note on the ${bass ? 'bass' : 'treble'} staff" style="font-family:var(--music)">
-    <g stroke="currentColor" stroke-width="1">${out.join('')}${head}</g><g fill="currentColor">${clef}${acc}</g></svg>`;
+    <g stroke="currentColor" stroke-width="1">${out.join('')}${head}</g><g fill="currentColor">${clef}${acc}${eight}</g></svg>`;
 }
 
 /* ---------- Drawing: keyboards ---------- */
