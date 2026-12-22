@@ -133,19 +133,23 @@ const BASS = [48, 43, 41, 50, 46, 45, 39, 40, 44, 47, 49, 42];
 const FIFTHS = [1, 8, 3, 10, 5, 0, 7, 2, 9, 4, 11, 6];       // D♭ A♭ E♭ B♭ F C G D A E B F♯
 
 function deck(set) {
+  /* Left hand: the chosen rows one after another, main basses first. A second letter in the card's id names the row
+     (c chords, h helpers); main basses have none, so progress from before there was a choice still counts. */
   let ms;
-  if (set.inst === 'bass') ms = BASS;
-  else {
+  if (set.inst === 'bass') {
+    const notes = BASS.filter(m => set.tone !== 'white' || isNatural(m));
+    ms = ['m', 'c', 'h'].filter(r => set.rows.includes(r)).flatMap(r => notes.map(m => (r === 'm' ? '' : r) + '_' + m));
+  } else {
     const [lo, hi] = RANGE[set.range];
-    ms = NAT.concat(set.acc ? ACC : []).filter(m => m >= lo && m <= hi);
+    ms = NAT.concat(set.acc ? ACC : []).filter(m => m >= lo && m <= hi).map(m => '_' + m);
   }
-  const id = (p, m) => `${set.inst}_${p}_${m}`;
+  const id = (p, m) => `${set.inst}_${p}${m}`;
   if (set.prompt !== 'mix') return ms.map(m => id(set.prompt === 'name' ? 'n' : 's', m));
   const out = [], tail = [];
   ms.forEach(m => { out.push(id('s', m)); tail.push(id('n', m)); if (tail.length > 2) out.push(tail.shift()); });
   return out.concat(tail);
 }
-function parse(id) { const [inst, p, m] = id.split('_'); return { inst, p, m: +m, bass: inst === 'bass' }; }
+function parse(id) { const [inst, p, m] = id.split('_'); return { inst, p: p[0], row: { c: 'chord', h: 'helper' }[p[1]] || 'main', m: +m, bass: inst === 'bass' }; }
 
 /* The instrument: a Tula Etude bayan. Rows are counted from the bellows on both sides, as Russian bayan schools do.
    Right hand: 55 buttons from A♯2 to E7, B-system. Row 1 has C E♭ F♯ A, row 2 C♯ E G B♭, row 3 D F G♯ B.
@@ -175,11 +179,13 @@ function board(inst) {
 }
 const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 /* Where the note is on the instrument, in words. name(m) gives a letter. */
-function keyPlace(m, inst, name) {
+function keyPlace(m, inst, name, place) {                    // place = 'helper', 'chord' or 'main' when the row matters
   const pc = mod(m, 12);
   if (inst === 'bass') {
+    if (place === 'helper') return `row 1, by the bellows, beside the main bass ${name(48 + mod(pc - 4, 12))}`;
+    if (place === 'chord') return `row 3, beside the main bass ${name(m)}`;
     const d = FIFTHS.indexOf(pc) - FIFTHS.indexOf(0);
-    return `row 2, ${d ? `${Math.abs(d)} ${d > 0 ? 'up' : 'down'} from ${name(48)}` : '12th from the top, usually a marked button'}. The same note is in row 1, beside ${name(48 + mod(pc - 4, 12))}`;
+    return `row 2, ${d ? `${Math.abs(d)} ${d > 0 ? 'up' : 'down'} from ${name(48)}` : '12th from the top, usually a marked button'}${place ? '' : `. The same note is in row 1, beside ${name(48 + mod(pc - 4, 12))}`}`;
   }
   const row = rowOf(m), first = [48, 46, 47][row - 1], mates = [3, 6, 9].map(k => name(m + k)).join(', ');
   return `row ${row}${['', ', by the bellows', ', in the middle', ', outer edge'][row]}, ${nth((m - first) / 3 + 1)} from the top. This row also has ${mates}`;

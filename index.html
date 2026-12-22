@@ -184,6 +184,19 @@ claude-share,claude-comment{--claude-color:var(--ink);--claude-background:var(--
         </div>
         <p class="note" id="instNote"></p>
       </fieldset>
+      <fieldset id="partSet">
+        <legend>What to practise</legend>
+        <div class="seg">
+          <label><input type="checkbox" name="rows" id="row-h"><span>Row 1: helper basses</span></label>
+          <label><input type="checkbox" name="rows" id="row-m"><span>Row 2: main basses</span></label>
+          <label><input type="checkbox" name="rows" id="row-c"><span>Row 3: major chords</span></label>
+        </div>
+        <div class="seg" style="margin-top:10px">
+          <label><input type="radio" name="tone" id="tone-white" value="white"><span>White buttons only</span></label>
+          <label><input type="radio" name="tone" id="tone-all" value="all"><span>White and black</span></label>
+        </div>
+        <p class="note" id="partNote"></p>
+      </fieldset>
       <fieldset>
         <legend>What you see</legend>
         <div class="seg">
@@ -298,7 +311,7 @@ claude-share,claude-comment{--claude-color:var(--ink);--claude-background:var(--
   <div class="go"><button class="btn main" id="again">Practise again</button><button class="btn" id="back">Back to my notes</button></div>
 </section>
 
-<script src="engine.js?v=6471fda1"></script>
-<script src="app.js?v=6471fda1"></script>
+<script src="engine.js?v=3927bef0"></script>
+<script src="app.js?v=3927bef0"></script>
 </body>
 </html>

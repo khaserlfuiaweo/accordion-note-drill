@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const D = window.Drill, $ = id => document.getElementById(id);
-const DEFAULTS = { inst: 'b', prompt: 'staff', start: 'zero', range: '2', acc: true, len: '5', goal: 2.5, names: 'abc', turn: '', any: false };
+const DEFAULTS = { inst: 'b', rows: 'm', tone: 'all', prompt: 'staff', start: 'zero', range: '2', acc: true, len: '5', goal: 2.5, names: 'abc', turn: '', any: false };
 const KEY = 'accordion-note-drill.v1';
 
 /* ---------- Saved progress ----------
@@ -24,6 +24,7 @@ function merge(from) {
 /* Copies saved by earlier versions may name a keyboard this page no longer has. What was learned as "C-system" is kept. */
 function tidy() {
   if (!['b', 'bass'].includes(store.set.inst)) store.set.inst = 'b';
+  if (!/^[hmc]+$/.test(store.set.rows)) store.set.rows = 'm';
   for (const [id, it] of Object.entries(store.items)) if (id.startsWith('c_') && !store.items['b' + id.slice(1)]) store.items['b' + id.slice(1)] = { ...it };
 }
 function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private window */ } }
@@ -82,6 +83,10 @@ function nameHTML(m, o) {                                    // letter, optional
 }
 const nameText = (m, o) => { const s = D.spell(m, bassOn()); return D.LETTERS[set.names][s.li] + (s.acc ? (s.acc > 0 ? '♯' : '♭') : '') + (o && !bassOn() ? s.oct : ''); };
 const bigHTML = m => { const s = D.spell(m, bassOn()); return `<span class="big${set.names === 'do' ? ' long' : ''}">${D.LETTERS[set.names][s.li]}${accHTML(s.acc)}${bassOn() ? '' : `<sub>${s.oct}</sub>`}</span>`; };
+/* As soon as more than the main basses are asked for, a card also names its row. */
+const strict = () => bassOn() && set.rows !== 'm';
+const cardHTML = c => c.row === 'chord' ? `${nameHTML(c.m)} major chord` : c.row === 'helper' ? `helper ${nameHTML(c.m)}` : strict() ? `main ${nameHTML(c.m)}` : nameHTML(c.m, true);
+const ROW_NO = { helper: 1, main: 2, chord: 3 }, ROW_WHAT = { helper: 'helper bass, row 1', main: 'main bass, row 2', chord: 'major chord, row 3' };
 const secs = t => t.toFixed(1) + ' s';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -109,7 +114,7 @@ function drawKeys(host, o) {
   const W = up ? b.B : b.A, H = up ? b.A : b.B, g = [];
   const at = (along, across) => !up ? [along, across] : b.turned ? [b.B - across, b.A - along] : [across, along];
   b.keys.forEach((k, i) => {
-    const f = o.fill && (!left || (k.kind === 'main' && !k.dup)) ? o.fill(k) : null, [x, y] = at(k.a, k.b), id = 'c' + (++clipN);
+    const f = o.fill && (!left || !k.dup) ? o.fill(k) : null, [x, y] = at(k.a, k.b), id = 'c' + (++clipN);
     const cls = ['k', !k.white && 'dark', k.dup && 'dup', f && f.v > 0 && (f.v >= 0.7 ? 'done' : 'learn')].filter(Boolean).join(' ');
     const fill = f && f.v > 0 ? `<clipPath id="${id}"><circle cx="${x}" cy="${y}" r="${k.r - 2}"/></clipPath><rect class="fill" clip-path="url(#${id})" x="${x - k.r}" y="${y + k.r - 2 * k.r * f.v}" width="${2 * k.r}" height="${2 * k.r * f.v}"/>` : '';
     g.push(`<g class="${cls}" data-i="${i}"><circle class="face" cx="${x}" cy="${y}" r="${k.r}"/>${fill}<text class="${o.names ? '' : 'q'}${f && f.v > 0.45 ? ' over' : ''}" x="${x}" y="${y + 5}">${nameHTMLsvg(left ? k.pc + 48 : k.m)}</text></g>`);
@@ -121,9 +126,9 @@ function drawKeys(host, o) {
   const find = (m, kind) => els.filter(e => { const k = key(e); return left ? k.kind === kind && !k.dup && k.pc === D.mod(m, 12) : k.m === m; });
   if (o.press) els.forEach(e => e.addEventListener('pointerdown', ev => { ev.preventDefault(); const k = key(e); o.press(left ? k.pc + 48 : k.m, k); }));
   return {
-    mark(m, c) { find(m, 'main').forEach(e => e.classList.add(c)); if (left && c === 'target') find(m, 'helper').forEach(e => e.classList.add('also')); },
+    mark(m, c, row) { find(m, row || 'main').forEach(e => e.classList.add(c)); if (left && c === 'target' && !strict()) find(m, 'helper').forEach(e => e.classList.add('also')); },
     clear(...c) { els.forEach(e => e.classList.remove(...c, ...(c.includes('target') ? ['also'] : []))); },
-    show(m) { const e = find(m, 'main')[0], s = host; if (e && s.scrollWidth > s.clientWidth + 4) { const r = e.getBoundingClientRect(), q = s.getBoundingClientRect(); s.scrollLeft += r.left + r.width / 2 - q.left - q.width / 2; } }
+    show(m, row) { const e = find(m, row || 'main')[0], s = host; if (e && s.scrollWidth > s.clientWidth + 4) { const r = e.getBoundingClientRect(), q = s.getBoundingClientRect(); s.scrollLeft += r.left + r.width / 2 - q.left - q.width / 2; } }
   };
 }
 const nameHTMLsvg = m => { const s = D.spell(m, bassOn()); return D.LETTERS[set.names][s.li] + (s.acc ? `<tspan class="acc" dy="-4">${s.acc > 0 ? '♯' : '♭'}</tspan>` : ''); };
@@ -132,38 +137,40 @@ const nameHTMLsvg = m => { const s = D.spell(m, bassOn()); return D.LETTERS[set.
 let view = 'home', homeKeys = null;
 const turn = () => innerWidth < 760 ? 'flat' : set.turn || 'up';
 function fillForm() {
-  ['inst', 'prompt', 'start', 'range', 'len', 'names'].forEach(n => { const e = $(`${n}-${set[n]}`); if (e) e.checked = true; });
+  ['inst', 'tone', 'prompt', 'start', 'range', 'len', 'names'].forEach(n => { const e = $(`${n}-${set[n]}`); if (e) e.checked = true; });
   $('turn-' + (set.turn || 'up')).checked = true;
+  ['h', 'm', 'c'].forEach(r => { $('row-' + r).checked = set.rows.includes(r); });
   $('acc').checked = set.acc; $('any').checked = set.any; $('goal').value = set.goal;
 }
 const INST_NOTE = {
   b: () => `55 buttons in 3 rows. Row 1 is the one by the bellows, with ${[60, 63, 66, 69].map(m => nameHTML(m)).join(', ')}.`,
-  bass: () => 'Row 1, by the bellows, has the helper basses. Row 2 has the main basses, which are the ones you are asked for. Row 3 has the major chords. The microphone hears which note sounds, not which row it came from.'
+  bass: () => 'Rows are counted from the bellows. The faded buttons at the ends repeat the ones in the middle.'
 };
-const itemsFor = m => { const o = set.prompt === 'mix' ? ['s', 'n'] : [set.prompt === 'name' ? 'n' : 's']; return o.map(p => store.items[`${set.inst}_${p}_${m}`]); };
-const midiOfKey = (k, ms) => k.m != null ? k.m : ms.find(m => D.mod(m, 12) === k.pc);
+const itemsFor = (m, row) => { const r = { helper: 'h', chord: 'c' }[row] || ''; const o = set.prompt === 'mix' ? ['s', 'n'] : [set.prompt === 'name' ? 'n' : 's']; return o.map(p => store.items[`${set.inst}_${p}${r}_${m}`]); };
+const midiOfKey = k => k.m != null ? k.m : 39 + D.mod(k.pc - 3, 12);
 function drawHome() {
-  const ids = D.deck(deckSet()), today = D.dayNo(Date.now()), ms = [...new Set(ids.map(id => D.parse(id).m))];
+  const ids = D.deck(deckSet()), today = D.dayNo(Date.now()), asked = new Set(ids.map(id => { const p = D.parse(id); return p.row + p.m; })), has = k => asked.has((k.kind || 'main') + midiOfKey(k));
   $('instNote').innerHTML = INST_NOTE[set.inst]();
   const span = (a, b) => D.LETTERS[set.names][a[0]] + a[1] + ' to ' + D.LETTERS[set.names][b[0]] + b[1];
   $('range2T').textContent = span([4, 3], [0, 6]); $('range3T').textContent = span([3, 3], [4, 6]);
   $('startNote').textContent = set.start === 'zero' ? 'Best if you are starting from nothing.' : 'Best if you know some notes. The ones you already have are skipped in seconds.';
-  $('rangeSet').classList.toggle('hide', bassOn()); $('anyL').classList.toggle('hide', bassOn());
+  $('rangeSet').classList.toggle('hide', bassOn()); $('partSet').classList.toggle('hide', !bassOn());
+  $('partNote').textContent = strict() ? 'Each card says which row to use. The microphone hears the note but not the row, so check that part yourself. Playing on screen checks both.' : 'The microphone hears the note but not the row, so the same note from another row also counts.'; $('anyL').classList.toggle('hide', bassOn());
   $('goalV').textContent = secs(+set.goal);
   let fl = 0, le = 0, due = 0;
   ids.forEach(id => { const it = store.items[id]; if (!it || !it.st) return; if (it.st === D.REVIEW) { fl++; if (it.due <= today) due++; } else le++; });
   $('tally').innerHTML = `<div class="f"><i></i><b>${fl}</b> fluent</div><div class="l"><i></i><b>${le}</b> in training</div><div><i></i><b>${ids.length - fl - le}</b> to go</div>${due ? `<div><b>${due}</b> due for review</div>` : ''}`;
-  const str = m => { const a = itemsFor(m).map(D.strength); return a.reduce((x, y) => x + y, 0) / a.length; };
-  homeKeys = drawKeys($('mapKeys'), { names: true, up: true, fill: k => { const m = midiOfKey(k, ms); return m != null && ms.includes(m) ? { v: str(m) } : { v: 0 }; }, press: m => info(bassOn() ? ms.find(x => D.mod(x, 12) === D.mod(m, 12)) : m) });
+  const str = k => { const a = itemsFor(midiOfKey(k), k.kind).map(D.strength); return a.reduce((x, y) => x + y, 0) / a.length; };
+  homeKeys = drawKeys($('mapKeys'), { names: true, up: true, fill: k => ({ v: has(k) ? str(k) : 0 }), press: (m, k) => info(midiOfKey(k), k.kind || 'main') });
   const fresh = ids.filter(id => !store.items[id] || !store.items[id].st).slice(0, 4);
-  $('keyInfo').innerHTML = fresh.length ? `${fl + le ? 'Next new' : 'You start with'}: <b>${fresh.map(id => nameHTML(D.parse(id).m, true)).join(', ')}</b>. Tap a key to see how that note is doing.` : 'Every note here has been introduced. Tap a key to see how it is doing.';
+  $('keyInfo').innerHTML = fresh.length ? `${fl + le ? 'Next new' : 'You start with'}: <b>${fresh.map(id => cardHTML(D.parse(id))).join(', ')}</b>. Tap a key to see how that note is doing.` : 'Every note here has been introduced. Tap a key to see how it is doing.';
 }
 const deckSet = () => ({ ...set, range: +set.range });
-function info(m) {
-  homeKeys.clear('sel'); homeKeys.mark(m, 'sel');
-  const its = itemsFor(m).filter(i => i && i.st), today = D.dayNo(Date.now());
-  const inDeck = D.deck(deckSet()).some(id => D.parse(id).m === m);
-  let s = `<b>${nameHTML(m, true)}</b>: `;
+function info(m, row) {
+  homeKeys.clear('sel'); homeKeys.mark(m, 'sel', row);
+  const its = itemsFor(m, row).filter(i => i && i.st), today = D.dayNo(Date.now());
+  const inDeck = D.deck(deckSet()).some(id => { const p = D.parse(id); return p.m === m && p.row === row; });
+  let s = `<b>${cardHTML({ m, row })}</b>: `;
   if (!inDeck) s += 'outside the notes you chose.';
   else if (!its.length) s += 'not started yet.';
   else {
@@ -179,6 +186,10 @@ $('setup').addEventListener('submit', e => e.preventDefault());
 $('setup').addEventListener('change', e => {
   const t = e.target;
   if (t.type === 'radio') set[t.name] = t.value;
+  else if (t.name === 'rows') {
+    const on = ['h', 'm', 'c'].filter(r => $('row-' + r).checked).join('');
+    if (on) set.rows = on; else t.checked = true;              // at least one row stays on
+  }
   else if (t.id === 'acc' || t.id === 'any') set[t.id] = t.checked;
   else if (t.id === 'goal') set.goal = +t.value;
   $('msg').textContent = '';
@@ -269,7 +280,8 @@ function layKeys() {
     const chord = k.kind === 'chord';
     if (!S.mic) (chord ? [0, 4, 7] : [0]).forEach(d => beep(m + d));
     if (S.paused || !Q || S.phase !== 'play') return;
-    if (!chord) played(D.judge(m, 1e3, Q.m, judging()), m, performance.now());
+    if (strict() && k.kind !== Q.row && D.mod(m - Q.m, 12) === 0) { if (!Q.over) say(`Right note, wrong row. Go to row ${ROW_NO[Q.row]}.`); return; }
+    if (strict() || !chord) played(D.judge(m, 1e3, Q.m, judging()), m, performance.now(), k.kind);
     else if (!Q.over) say(`That is the ${nameHTML(m)} major chord. Its bass note is beside it, in row 2.`);
   } });
   keys.show(bassOn() ? 48 : 67);
@@ -277,8 +289,8 @@ function layKeys() {
 addEventListener('resize', () => {                             // a phone turned on its side in the middle of a session
   if (!S || view !== 'stage' || turn() === $('stage').dataset.turn) return;
   layKeys();
-  const m = S.phase === 'cal' ? (bassOn() ? 48 : 60) : Q && Q.hint === 2 && !Q.over ? Q.m : null;
-  if (m != null) { keys.mark(m, 'target'); keys.show(m); }
+  const m = S.phase === 'cal' ? (bassOn() ? 48 : 60) : Q && Q.hint === 2 && !Q.over ? Q.m : null, row = S.phase === 'cal' ? 'main' : Q && Q.row;
+  if (m != null) { keys.mark(m, 'target', row); keys.show(m, row); }
 });
 
 /* Middle C first. It tells us how the reeds are tuned, and that the player starts from the right button. */
@@ -316,7 +328,7 @@ function calStep(now) {
   lamp('right'); keys.clear('target'); keys.mark(home, 'hit');
   say('Got it.');
   cue(bassOn() || !o ? 'Now let go. The first note follows.' : `Your bayan sounds ${Math.abs(o) === 1 ? 'an octave' : 'two octaves'} ${o < 0 ? 'lower' : 'higher'} than written. The page now allows for that.`);
-  if (S.coach.st(id) === D.NEW && D.parse(id).m === home) { S.coach.answer(id, { kind: 'teach' }, Date.now()); save(); }
+  if (S.coach.st(id) === D.NEW && D.parse(id).m === home && D.parse(id).row === 'main') { S.coach.answer(id, { kind: 'teach' }, Date.now()); save(); }
   S.phase = 'wait';
   setTimeout(() => { if (S && view === 'stage') { S.phase = 'play'; track.reset(); S.after = home; next(); } }, 1500);
 }
@@ -329,56 +341,56 @@ function next() {
   const p = D.parse(c.id), G = +set.goal;
   /* When help arrives. Staff: first the letter, then the key. Letter: straight to the key. */
   const t1 = p.p === 's' ? Math.max(4, 2 * G) : Infinity, t2 = p.p === 's' ? Math.max(7, 3.5 * G) : Math.max(5, 2.5 * G);
-  Q = { ...c, m: p.m, p: p.p, t0: performance.now(), t1: t1 * 1e3, t2: t2 * 1e3, el: 0, hint: 0, fail: false, played: null, over: false,
+  Q = { ...c, m: p.m, p: p.p, row: p.row, t0: performance.now(), t1: t1 * 1e3, t2: t2 * 1e3, el: 0, hint: 0, fail: false, played: null, over: false,
         ignore: S.after != null ? S.after : track.note };
   S.after = null;
   keys.clear('target', 'played', 'hit');
   $('ask').innerHTML = Q.p === 's' ? staffSVG(Q.m) : bigHTML(Q.m); $('ans').innerHTML = blank; cue('');
   $('showMe').classList.toggle('hide', c.kind === 'teach');
-  if (c.kind === 'teach') { lamp('teach'); say(`New note: ${nameHTML(Q.m, true)}. Play it.`); reveal(); }
-  else { lamp('wait'); say(c.kind === 'probe' ? 'New note. Do you know it already?' : 'Play this note'); }
+  if (c.kind === 'teach') { lamp('teach'); say(`New note: ${cardHTML(Q)}. Play it.`); reveal(); }
+  else { lamp('wait'); say(strict() ? `Play this ${ROW_WHAT[Q.row]}` : c.kind === 'probe' ? 'New note. Do you know it already?' : 'Play this note'); }
   score();
 }
 const judging = () => ({ anyOctave: set.any || bassOn() });
 const answerHTML = () => Q.p === 's' ? bigHTML(Q.m) : staffSVG(Q.m);
 function reveal() {
-  Q.hint = 2; $('ans').innerHTML = answerHTML(); keys.mark(Q.m, 'target'); keys.show(Q.m);
-  const where = D.keyPlace(Q.m, set.inst, x => nameHTML(x)), place = D.staffPlace(Q.m, bassOn());
+  Q.hint = 2; $('ans').innerHTML = answerHTML(); keys.mark(Q.m, 'target', Q.row); keys.show(Q.m, Q.row);
+  const where = D.keyPlace(Q.m, set.inst, x => nameHTML(x), strict() ? Q.row : ''), place = D.staffPlace(Q.m, bassOn());
   cue(`Keyboard: ${where}.<br>Staff: ${place}.`);
   $('fuse').style.transform = 'scaleX(0)';
 }
 function showMe() {
   if (!S || S.paused || !Q || Q.over || Q.hint === 2 || S.phase !== 'play') return;
-  Q.fail = true; lamp('teach'); say(`This is ${nameHTML(Q.m, true)}. Play it now.`); reveal();
+  Q.fail = true; lamp('teach'); say(`This is ${cardHTML(Q)}. Play it now.`); reveal();
 }
 
 /* Note m was played and judged v ('right', 'octave' or 'wrong'). at = when it began to sound. */
-function played(v, m, at) {
+function played(v, m, at, row) {
   if (!Q || Q.over) return;
   if (v === 'right') return right(at);
   if (v === 'octave') {
     say(`Right note, wrong octave. Go ${Q.m > m ? 'higher' : 'lower'}.`);
     return;
   }
-  keys.clear('played'); keys.mark(m, 'played');
-  if (Q.kind === 'teach') { say(`That is ${nameHTML(m)}. Look for ${nameHTML(Q.m)}.`); return; }
+  keys.clear('played'); keys.mark(m, 'played', strict() ? row || Q.row : 'main');
+  if (Q.kind === 'teach') { say(`That is ${nameHTML(m)}. Look for ${cardHTML(Q)}.`); return; }
   if (!Q.fail) { Q.fail = true; Q.played = m; }
   else if (Q.played == null) Q.played = m;
-  lamp('wrong'); say(`You played ${nameHTML(m)}. This is ${nameHTML(Q.m)}: play it now.`); reveal();
+  lamp('wrong'); say(`You played ${nameHTML(m)}. This is ${cardHTML(Q)}: play it now.`); reveal();
 }
 function right(at) {
   Q.over = true;
   const ok = Q.kind !== 'teach' && !Q.fail, rt = Math.max(0.2, (Q.el - Math.max(0, performance.now() - at)) / 1000);
-  keys.clear('target', 'played'); keys.mark(Q.m, 'hit'); $('ans').innerHTML = answerHTML();
-  const pid = Q.played == null ? null : S.coach.ids.find(id => { const p = D.parse(id); return p.p === Q.p && (bassOn() ? D.mod(p.m - Q.played, 12) === 0 : p.m === Q.played); });
+  keys.clear('target', 'played'); keys.mark(Q.m, 'hit', Q.row); $('ans').innerHTML = answerHTML();
+  const pid = Q.played == null ? null : S.coach.ids.find(id => { const p = D.parse(id); return p.p === Q.p && p.row === Q.row && (bassOn() ? D.mod(p.m - Q.played, 12) === 0 : p.m === Q.played); });
   const ev = S.coach.answer(Q.id, { kind: Q.kind, ok, rt, played: pid }, Date.now());
   if (Q.kind !== 'teach') {
-    S.log.push({ m: Q.m, ok, rt, played: Q.played });
+    S.log.push({ id: Q.id, ok, rt, played: Q.played });
     const d = D.dayNo(Date.now()); store.days[d] = (store.days[d] || 0) + 1;
   }
   save();
   lamp('right');
-  const nm = nameHTML(Q.m, true);
+  const nm = cardHTML(Q);
   if (Q.kind === 'teach') { say(`Yes, that is ${nm}.`); cue('It comes back in a moment, without the help.'); }
   else if (!ok) { say(`Yes, ${nm}.`); cue('You will see it again shortly.'); }
   else {
@@ -427,7 +439,7 @@ function tick() {
     const end = Q.hint === 0 && Q.t1 < Infinity ? Q.t1 : Q.t2, from = Q.hint === 1 ? Q.t1 : 0;
     $('fuse').style.transform = `scaleX(${D.clamp(1 - (Q.el - from) / (end - from), 0, 1)})`;
     if (Q.el >= Q.t2) showMe();
-    else if (Q.hint === 0 && Q.el >= Q.t1) { Q.hint = 1; Q.fail = true; lamp('teach'); say(`It is ${nameHTML(Q.m, true)}. Where is that?`); $('ans').innerHTML = answerHTML(); }
+    else if (Q.hint === 0 && Q.el >= Q.t1) { Q.hint = 1; Q.fail = true; lamp('teach'); say(`It is ${cardHTML(Q)}. Where is that?`); $('ans').innerHTML = answerHTML(); }
   } else if (Q.el > 45e3) pause('idle');
 }
 function pause(how) {
@@ -454,17 +466,17 @@ function finish() {
   if (!S) return;
   const s = S; S = null; Q = null; save(true);
   if (!s.log.length) { go('home'); drawHome(); return; }
-  const ok = s.log.filter(x => x.ok), f = [...new Set(s.coach.fluent)], names = f.map(id => nameHTML(D.parse(id).m, true));
-  $('doneH').innerHTML = names.length === 1 ? `${names[0]} is fluent now` : names.length ? `${names.length} more notes are fluent` : s.coach.fresh.length ? `${plural(s.coach.fresh.length, 'new note')} in training` : 'Practice done';
+  const ok = s.log.filter(x => x.ok), f = [...new Set(s.coach.fluent)], names = f.map(id => cardHTML(D.parse(id)));
+  $('doneH').innerHTML = names.length === 1 ? `${names[0].replace(/^[a-z]/, c => c.toUpperCase())} is fluent now` : names.length ? `${names.length} more notes are fluent` : s.coach.fresh.length ? `${plural(s.coach.fresh.length, 'new note')} in training` : 'Practice done';
   const third = Math.floor(ok.length / 3), a = median(ok.slice(0, third).map(x => x.rt)), b = median(ok.slice(-third).map(x => x.rt));
   const facts = [[s.log.length, 'answers'], [Math.round(100 * ok.length / s.log.length) + '%', 'right first time'], [ok.length ? secs(median(ok.map(x => x.rt))) : 'None yet', 'typical answer']];
   if (third >= 4 && Math.abs(a - b) >= 0.2) facts.push([`${a.toFixed(1)} to ${secs(b)}`, 'start to end']);
   $('facts').innerHTML = facts.map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join('');
   const mix = {}, miss = {};
-  s.log.forEach(x => { if (x.ok) return; miss[x.m] = (miss[x.m] || 0) + 1; if (x.played != null) { const k = x.m + '>' + x.played; mix[k] = (mix[k] || 0) + 1; } });
+  s.log.forEach(x => { if (x.ok) return; miss[x.id] = (miss[x.id] || 0) + 1; if (x.played != null) { const k = x.id + '>' + x.played; mix[k] = (mix[k] || 0) + 1; } });
   const li = Object.entries(miss).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([m, n]) => {
     const w = Object.entries(mix).filter(([k]) => k.startsWith(m + '>')).sort((x, y) => y[1] - x[1])[0];
-    return `<li><b>${nameHTML(+m, true)}</b> missed ${n === 1 ? 'once' : n + ' times'}${w ? `, played ${nameHTML(+w[0].split('>')[1], true)} instead` : ', ran out of time'}</li>`;
+    return `<li><b>${cardHTML(D.parse(m))}</b> missed ${n === 1 ? 'once' : n + ' times'}${w ? `, played ${nameHTML(+w[0].split('>')[1], true)} instead` : ', ran out of time'}</li>`;
   });
   $('watch').innerHTML = li.length ? `<h3>Notes to watch</h3><ul>${li.join('')}</ul>` : '';
   const today = D.dayNo(Date.now()), n = s.coach.ids.filter(id => { const it = store.items[id]; return it && (it.st === D.LEARN || (it.st === D.REVIEW && it.due <= today + 1)); }).length;

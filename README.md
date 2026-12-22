@@ -13,7 +13,7 @@ Rows are counted from the bellows on both sides, as Russian bayan schools do.
 | Right hand, 55 buttons, A♯2 to E7 | C E♭ F♯ A | C♯ E G B♭ | D F G♯ B |
 | Left hand, 20 buttons a row | helper basses | main basses | major chords |
 
-The right-hand layout is the B-system. On the left, neighbouring buttons in a row are a fifth apart, with sharps towards the chin. The cards ask for the twelve main basses.
+The right-hand layout is the B-system. On the left, neighbouring buttons in a row are a fifth apart, with sharps towards the chin. You choose which rows to practise, and whether to include the black buttons.
 
 The layout follows the published figures and photos of the Etude-205M2. That model has two more chord rows on the left (minor and seventh), which the page does not show.
 
